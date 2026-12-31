@@ -8,7 +8,7 @@
   --sunk: #e3e8ef;
   --ink: #141821;
   --muted: #525a6b;
-  --faint: #8790a2;
+  --faint: #596375;
   --line: #d2d8e1;
   
   /* Systems Semantic Palette */
@@ -16,14 +16,14 @@
   --accent-ink: #ffffff;
   --user: #2a52d4;      /* User space / Application */
   --kernel: #c73e1d;    /* Kernel space / Privileged */
-  --amber: #c77c02;     /* Hardware / I/O */
-  --teal: #0a8a7f;      /* Memory / Cache Hit */
-  --rose: #cc3d57;      /* Page Fault / Interrupt / Trap */
+  --amber: #925700;     /* Hardware / I/O */
+  --teal: #087168;      /* Memory / Cache Hit */
+  --rose: #b52845;      /* Page Fault / Interrupt / Trap */
   --violet: #7a4bd4;    /* Concurrency / Locks */
-  --green: #2d9142;     /* Success / Completed / Ready */
+  --green: #1f7432;     /* Success / Completed / Ready */
 
-  --p0: #2a52d4; --p1: #c77c02; --p2: #0a8a7f; --p3: #cc3d57;
-  --p4: #7a4bd4; --p5: #2d9142; --p6: #c73e1d; --p7: #0b7fa8;
+  --p0: #2a52d4; --p1: #925700; --p2: #087168; --p3: #b52845;
+  --p4: #7a4bd4; --p5: #1f7432; --p6: #c73e1d; --p7: #086d91;
 
   --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -46,7 +46,7 @@
     --sunk: #1c232e;
     --ink: #e5e8ee;
     --muted: #a2aabb;
-    --faint: #6d7688;
+    --faint: #8b95a8;
     --line: #29313e;
     
     --accent: #7d9bff;
@@ -70,7 +70,7 @@
   --sunk: #1c232e;
   --ink: #e5e8ee;
   --muted: #a2aabb;
-  --faint: #6d7688;
+  --faint: #8b95a8;
   --line: #29313e;
   
   --accent: #7d9bff;
@@ -703,7 +703,7 @@ main { counter-reset: fig; }
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--accent-ink);
   transition: width 0.3s ease;
   position: relative;
   overflow: hidden;

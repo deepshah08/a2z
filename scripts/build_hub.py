@@ -147,8 +147,9 @@ def build_hub_index(topics: list[dict]) -> None:
       --text: #0f172a;
       --muted: #475569;
       --border: rgba(15, 23, 42, 0.12);
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.1);
+      --accent: #1d4ed8;
+      --accent-fg: #ffffff;
+      --accent-soft: rgba(29, 78, 216, 0.1);
       --shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
     }}
     :root[data-theme="dark"] {{
@@ -158,6 +159,7 @@ def build_hub_index(topics: list[dict]) -> None:
       --muted: #94a3b8;
       --border: rgba(148, 163, 184, 0.18);
       --accent: #60a5fa;
+      --accent-fg: #0b1120;
       --accent-soft: rgba(96, 165, 250, 0.14);
       --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
     }}
@@ -169,6 +171,7 @@ def build_hub_index(topics: list[dict]) -> None:
         --muted: #94a3b8;
         --border: rgba(148, 163, 184, 0.18);
         --accent: #60a5fa;
+        --accent-fg: #0b1120;
         --accent-soft: rgba(96, 165, 250, 0.14);
         --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
       }}
@@ -280,7 +283,7 @@ def build_hub_index(topics: list[dict]) -> None:
     }}
     .cat-btn.is-active {{
       background: var(--accent);
-      color: #fff;
+      color: var(--accent-fg);
       border-color: var(--accent);
     }}
     .grid {{
