@@ -1,0 +1,111 @@
+/* Unified A2Z Hub Navigation Bar — respects topic light/dark data-theme & os-theme */
+.a2z-hub-nav {
+  --hub-bg: rgba(248, 250, 252, 0.94);
+  --hub-border: rgba(15, 23, 42, 0.12);
+  --hub-text: #334155;
+  --hub-text-strong: #0f172a;
+  --hub-pill-bg: rgba(15, 23, 42, 0.05);
+  --hub-pill-hover: rgba(37, 99, 235, 0.12);
+  --hub-accent: #2563eb;
+  --hub-accent-fg: #ffffff;
+
+  position: relative;
+  z-index: 950;
+  width: 100%;
+  background: var(--hub-bg);
+  border-bottom: 1px solid var(--hub-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+:root[data-theme="dark"] .a2z-hub-nav {
+  --hub-bg: rgba(15, 23, 42, 0.94);
+  --hub-border: rgba(148, 163, 184, 0.18);
+  --hub-text: #cbd5e1;
+  --hub-text-strong: #f8fafc;
+  --hub-pill-bg: rgba(148, 163, 184, 0.12);
+  --hub-pill-hover: rgba(96, 165, 250, 0.22);
+  --hub-accent: #3b82f6;
+  --hub-accent-fg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .a2z-hub-nav {
+    --hub-bg: rgba(15, 23, 42, 0.94);
+    --hub-border: rgba(148, 163, 184, 0.18);
+    --hub-text: #cbd5e1;
+    --hub-text-strong: #f8fafc;
+    --hub-pill-bg: rgba(148, 163, 184, 0.12);
+    --hub-pill-hover: rgba(96, 165, 250, 0.22);
+    --hub-accent: #3b82f6;
+    --hub-accent-fg: #ffffff;
+  }
+}
+
+.a2z-hub-nav-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+
+.a2z-hub-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hub-text-strong);
+  background: var(--hub-pill-bg);
+  text-decoration: none;
+  flex-shrink: 0;
+  border: 1px solid var(--hub-border);
+}
+
+.a2z-hub-brand:hover {
+  background: var(--hub-pill-hover);
+  color: var(--hub-accent);
+}
+
+.a2z-hub-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+
+.a2z-hub-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 999px;
+  color: var(--hub-text);
+  text-decoration: none;
+  font-weight: 500;
+  transition: background-color 120ms ease, color 120ms ease;
+  flex-shrink: 0;
+}
+
+.a2z-hub-link:hover {
+  background: var(--hub-pill-hover);
+  color: var(--hub-text-strong);
+}
+
+.a2z-hub-link.is-active {
+  background: var(--hub-accent);
+  color: var(--hub-accent-fg);
+  font-weight: 600;
+}

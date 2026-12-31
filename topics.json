@@ -1,0 +1,179 @@
+{
+  "topics": [
+    {
+      "slug": "computer-architecture",
+      "legacyRepo": "a2z-computer-architecture",
+      "shortTitle": "Computer Arch",
+      "title": "Computer Architecture & Microarchitecture, Cycle by Cycle",
+      "fullTitle": "Computer Architecture & Microarchitecture, Cycle by Cycle \u2014 An Explorable Architectural Guide",
+      "category": "Core Systems",
+      "description": "An interactive, visual field guide to CPU microarchitecture, pipelining, and cache hierarchies: from RISC hazard forwarding and branch prediction to MESI coherence, NUMA interconnects, and Spectre transient execution.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-cache-coherence.js",
+        "viz-numa-hardware-security.js",
+        "viz-pipeline-branching.js"
+      ],
+      "vizWidgets": 16,
+      "chapters": 15
+    },
+    {
+      "slug": "os-fundamentals",
+      "legacyRepo": "a2z-os-fundamentals",
+      "shortTitle": "OS Fundamentals",
+      "title": "Operating Systems, Cycle by Cycle",
+      "fullTitle": "Operating Systems, Cycle by Cycle \u2014 A Visual Field Guide",
+      "category": "Core Systems",
+      "description": "An interactive, technical field guide to operating systems: dual-mode execution, context switches, scheduling, page tables, TLBs, concurrency, locks, semaphores, crash consistency, and modern systems from eBPF to io_uring.",
+      "styleVersion": "v2",
+      "vizFiles": [
+        "viz-concurrency.js",
+        "viz-cpu.js",
+        "viz-memory.js",
+        "viz-systems.js"
+      ],
+      "vizWidgets": 28,
+      "chapters": 29
+    },
+    {
+      "slug": "systems-performance",
+      "legacyRepo": "a2z-systems-performance",
+      "shortTitle": "Systems Perf",
+      "title": "Systems Performance & Linux Kernel Internals, Flame by Flame",
+      "fullTitle": "Systems Performance & Linux Kernel Internals, Flame by Flame \u2014 An Explorable Architectural Guide",
+      "category": "Core Systems",
+      "description": "An interactive, visual field guide to Linux kernel internals and systems performance engineering: from CFS CPU scheduling, TLB shootdowns, and page cache writeback to io_uring, eBPF, and Flame Graphs.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-cpu-scheduling.js",
+        "viz-io-networking-ebpf.js",
+        "viz-memory-paging.js"
+      ],
+      "vizWidgets": 16,
+      "chapters": 15
+    },
+    {
+      "slug": "networks-fundamentals",
+      "legacyRepo": "a2z-networks-fundamentals",
+      "shortTitle": "Networks",
+      "title": "Computer Networks, Packet by Packet",
+      "fullTitle": "Computer Networks, Packet by Packet \u2014 An Interactive Visual Field Guide",
+      "category": "Core Systems",
+      "description": "An interactive, visual field guide to computer networking fundamentals: from packets, DNS, and HTTP/3 QUIC to TCP congestion control, BGP routing, and eBPF XDP.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-app-transport.js",
+        "viz-link-systems.js",
+        "viz-network-routing.js",
+        "viz-tcp-congestion.js"
+      ],
+      "vizWidgets": 28,
+      "chapters": 28
+    },
+    {
+      "slug": "garbage-collection",
+      "legacyRepo": "a2z-garbage-collection",
+      "shortTitle": "Garbage Collection",
+      "title": "Garbage Collection & Managed Runtimes, Heap by Heap",
+      "fullTitle": "Garbage Collection & Managed Runtimes, Heap by Heap \u2014 An Explorable Architectural Guide",
+      "category": "Runtimes & Storage",
+      "description": "An interactive, visual field guide to garbage collection and runtime memory management: from Tri-Color marking, generational heaps, and Card Tables to G1GC regions, ZGC colored pointers, and safepoints.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-generational-jvm.js",
+        "viz-low-latency-g1-zgc.js",
+        "viz-tracing-foundations.js"
+      ],
+      "vizWidgets": 15,
+      "chapters": 14
+    },
+    {
+      "slug": "storage-engines",
+      "legacyRepo": "a2z-storage-engines",
+      "shortTitle": "Storage Engines",
+      "title": "Storage Engines & Database Internals, Block by Block",
+      "fullTitle": "Storage Engines & Database Internals, Block by Block \u2014 An Explorable Architectural Guide",
+      "category": "Runtimes & Storage",
+      "description": "An interactive, visual field guide to storage engines and database internals: from NAND flash, slotted pages, and B+ trees to LSM compaction, buffer pools, ARIES recovery, and MVCC.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-indexes-trees.js",
+        "viz-recovery-txns.js",
+        "viz-storage-media.js"
+      ],
+      "vizWidgets": 16,
+      "chapters": 15
+    },
+    {
+      "slug": "erasure-coding",
+      "legacyRepo": "a2z-erasure-coding",
+      "shortTitle": "Erasure Coding",
+      "title": "Erasure Coding & Storage Math, Bit by Bit",
+      "fullTitle": "Erasure Coding & Storage Math, Bit by Bit \u2014 An Explorable Architectural Guide",
+      "category": "Runtimes & Storage",
+      "description": "An interactive, visual field guide to storage mathematics, erasure coding, and data compression: from Galois Fields and Reed-Solomon matrices to HDFS 3.0 striped cells, Locally Repairable Codes (LRC), and LZ77.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-galois-parity.js",
+        "viz-hdfs-repair-compression.js",
+        "viz-reed-solomon.js"
+      ],
+      "vizWidgets": 16,
+      "chapters": 15
+    },
+    {
+      "slug": "distributed-systems",
+      "legacyRepo": "a2z-distributed-systems",
+      "shortTitle": "Distributed Systems",
+      "title": "Distributed Systems, Node by Node",
+      "fullTitle": "Distributed Systems, Node by Node \u2014 An Explorable Architectural Guide",
+      "category": "Architecture",
+      "description": "An interactive, visual field guide to distributed systems fundamentals: from physical clock drift, Lamport timestamps, and Vector Clocks to Raft, Multi-Paxos, PBFT Byzantine fault tolerance, and Google Spanner TrueTime.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-failure-consensus.js",
+        "viz-fault-storage.js",
+        "viz-time-ordering.js"
+      ],
+      "vizWidgets": 17,
+      "chapters": 16
+    },
+    {
+      "slug": "system-design",
+      "legacyRepo": "a2z-system-design",
+      "shortTitle": "System Design",
+      "title": "System Design, Component by Component",
+      "fullTitle": "System Design, Component by Component \u2014 An Explorable Architectural Guide",
+      "category": "Architecture",
+      "description": "An interactive, visual field guide to system design fundamentals: from Low-Level Design (SOLID, LRU, Lock-Free CAS) and Distributed Infrastructure (Load Balancing, Consistent Hashing, Rate Limiting) to Raft Consensus, Kafka, and hyperscale case studies.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-data-consensus.js",
+        "viz-lld-foundations.js",
+        "viz-scale-primitives.js",
+        "viz-system-blueprints.js"
+      ],
+      "vizWidgets": 29,
+      "chapters": 28
+    },
+    {
+      "slug": "cfa-l2-quants",
+      "legacyRepo": "a2z-cfa-l2-quants",
+      "shortTitle": "CFA L2 Quants",
+      "title": "CFA Level II: Quantitative Methods, Model by Model",
+      "fullTitle": "CFA Level II: Quantitative Methods, Model by Model \u2014 An Explorable Econometric & Machine Learning Field Guide",
+      "category": "Quantitative",
+      "description": "An interactive, visual field guide to the official CFA Level II Quantitative Methods curriculum: multiple regression, ANOVA, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and Big Data financial pipelines.",
+      "styleVersion": "v1",
+      "vizFiles": [
+        "viz-diagnostics.js",
+        "viz-hero.js",
+        "viz-ml.js",
+        "viz-regression.js",
+        "viz-timeseries.js"
+      ],
+      "vizWidgets": 23,
+      "chapters": 22
+    }
+  ]
+}

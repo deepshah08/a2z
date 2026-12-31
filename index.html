@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>A2Z Field Guides — Centralized Interactive Learning Hub</title>
+  <meta name="description" content="Unified interactive engineering and quantitative field guides: Computer Architecture, OS, Performance, Networks, GC, Storage, Erasure Coding, Distributed Systems, System Design, and CFA L2 Quants.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared/hub-nav.css">
+  <meta name="color-scheme" content="light dark">
+  <script>
+  {
+    const saved = localStorage.getItem("os-theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: rgba(15, 23, 42, 0.12);
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.1);
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    }
+    :root[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0b1120;
+        --surface: #111827;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --border: rgba(148, 163, 184, 0.18);
+        --accent: #60a5fa;
+        --accent-soft: rgba(96, 165, 250, 0.14);
+        --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+    .hub-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-family: "Bricolage Grotesque", sans-serif;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+    .lede {
+      margin: 0;
+      max-width: 68ch;
+      color: var(--muted);
+      font-size: 16px;
+    }
+    .theme-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .stats {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 20px 0 24px;
+    }
+    .stat {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .stat strong {
+      color: var(--text);
+      margin-right: 4px;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 240px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .cat-filters {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cat-btn {
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .cat-btn.is-active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 16px;
+    }
+    .topic-card {
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: inherit;
+      text-decoration: none;
+      box-shadow: var(--shadow);
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .topic-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+    .topic-card[hidden] { display: none; }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .card-cat {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .card-ver {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .topic-card h2 {
+      margin: 0 0 8px;
+      font-family: "Bricolage Grotesque", sans-serif;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+    .card-desc {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 13.5px;
+      flex: 1;
+    }
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .card-arrow {
+      margin-left: auto;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .hub-footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .hub-footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+<!-- A2Z-HUB-NAV:START -->
+<nav class="a2z-hub-nav" aria-label="A2Z Field Guides Navigation">
+  <div class="a2z-hub-nav-inner">
+    <a class="a2z-hub-brand" href="index.html">&#8962; A2Z Hub</a>
+    <div class="a2z-hub-links">
+      <a class="a2z-hub-link" href="topics/computer-architecture/index.html">Computer Arch</a>
+      <a class="a2z-hub-link" href="topics/os-fundamentals/index.html">OS Fundamentals</a>
+      <a class="a2z-hub-link" href="topics/systems-performance/index.html">Systems Perf</a>
+      <a class="a2z-hub-link" href="topics/networks-fundamentals/index.html">Networks</a>
+      <a class="a2z-hub-link" href="topics/garbage-collection/index.html">Garbage Collection</a>
+      <a class="a2z-hub-link" href="topics/storage-engines/index.html">Storage Engines</a>
+      <a class="a2z-hub-link" href="topics/erasure-coding/index.html">Erasure Coding</a>
+      <a class="a2z-hub-link" href="topics/distributed-systems/index.html">Distributed Systems</a>
+      <a class="a2z-hub-link" href="topics/system-design/index.html">System Design</a>
+      <a class="a2z-hub-link" href="topics/cfa-l2-quants/index.html">CFA L2 Quants</a>
+    </div>
+  </div>
+</nav>
+<!-- A2Z-HUB-NAV:END -->
+  <main class="wrap">
+    <header class="hub-header">
+      <div>
+        <p class="eyebrow">Centralized Interactive Curriculum</p>
+        <h1>A2Z Field Guides</h1>
+        <p class="lede">Ten static, interactive deep-dive guides unified under one shared template, asset layer, and navigation bar. Switch between topics from anywhere without losing context.</p>
+      </div>
+      <button id="hub-theme-toggle" class="theme-btn" type="button">Theme</button>
+    </header>
+
+    <section class="stats" aria-label="Curriculum statistics">
+      <div class="stat"><strong>10</strong>Topics</div>
+      <div class="stat"><strong>197</strong>Chapters</div>
+      <div class="stat"><strong>204</strong>Interactive Figures</div>
+      <div class="stat"><strong>2</strong>Shared Asset Tiers (v1 &amp; v2)</div>
+    </section>
+
+    <section class="controls" aria-label="Filter topics">
+      <input id="hub-search" class="search-input" type="search" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, ARIMA)..." autocomplete="off">
+      <div class="cat-filters" role="group" aria-label="Category filter">
+      <button class="cat-btn is-active" data-cat="all" type="button">All Topics</button>
+      <button class="cat-btn" data-cat="Core Systems" type="button">Core Systems</button>
+      <button class="cat-btn" data-cat="Runtimes &amp; Storage" type="button">Runtimes &amp; Storage</button>
+      <button class="cat-btn" data-cat="Architecture" type="button">Architecture</button>
+      <button class="cat-btn" data-cat="Quantitative" type="button">Quantitative</button>
+      </div>
+    </section>
+
+    <section class="grid" id="topic-grid">
+    <a class="topic-card" href="topics/computer-architecture/index.html" data-cat="Core Systems" data-search="computer arch computer architecture &amp; microarchitecture, cycle by cycle an interactive, visual field guide to cpu microarchitecture, pipelining, and cache hierarchies: from risc hazard forwarding and branch prediction to mesi coherence, numa interconnects, and spectre transient execution. core systems">
+      <div class="card-top">
+        <span class="card-cat">Core Systems</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Computer Architecture &amp; Microarchitecture, Cycle by Cycle</h2>
+      <p class="card-desc">An interactive, visual field guide to CPU microarchitecture, pipelining, and cache hierarchies: from RISC hazard forwarding and branch prediction to MESI coherence, NUMA interconnects, and Spectre transient execution.</p>
+      <div class="card-meta">
+        <span>15 chapters</span>
+        <span>&middot;</span>
+        <span>16 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/os-fundamentals/index.html" data-cat="Core Systems" data-search="os fundamentals operating systems, cycle by cycle an interactive, technical field guide to operating systems: dual-mode execution, context switches, scheduling, page tables, tlbs, concurrency, locks, semaphores, crash consistency, and modern systems from ebpf to io_uring. core systems">
+      <div class="card-top">
+        <span class="card-cat">Core Systems</span>
+        <span class="card-ver">V2</span>
+      </div>
+      <h2>Operating Systems, Cycle by Cycle</h2>
+      <p class="card-desc">An interactive, technical field guide to operating systems: dual-mode execution, context switches, scheduling, page tables, TLBs, concurrency, locks, semaphores, crash consistency, and modern systems from eBPF to io_uring.</p>
+      <div class="card-meta">
+        <span>29 chapters</span>
+        <span>&middot;</span>
+        <span>28 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/systems-performance/index.html" data-cat="Core Systems" data-search="systems perf systems performance &amp; linux kernel internals, flame by flame an interactive, visual field guide to linux kernel internals and systems performance engineering: from cfs cpu scheduling, tlb shootdowns, and page cache writeback to io_uring, ebpf, and flame graphs. core systems">
+      <div class="card-top">
+        <span class="card-cat">Core Systems</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Systems Performance &amp; Linux Kernel Internals, Flame by Flame</h2>
+      <p class="card-desc">An interactive, visual field guide to Linux kernel internals and systems performance engineering: from CFS CPU scheduling, TLB shootdowns, and page cache writeback to io_uring, eBPF, and Flame Graphs.</p>
+      <div class="card-meta">
+        <span>15 chapters</span>
+        <span>&middot;</span>
+        <span>16 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/networks-fundamentals/index.html" data-cat="Core Systems" data-search="networks computer networks, packet by packet an interactive, visual field guide to computer networking fundamentals: from packets, dns, and http/3 quic to tcp congestion control, bgp routing, and ebpf xdp. core systems">
+      <div class="card-top">
+        <span class="card-cat">Core Systems</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Computer Networks, Packet by Packet</h2>
+      <p class="card-desc">An interactive, visual field guide to computer networking fundamentals: from packets, DNS, and HTTP/3 QUIC to TCP congestion control, BGP routing, and eBPF XDP.</p>
+      <div class="card-meta">
+        <span>28 chapters</span>
+        <span>&middot;</span>
+        <span>28 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/garbage-collection/index.html" data-cat="Runtimes &amp; Storage" data-search="garbage collection garbage collection &amp; managed runtimes, heap by heap an interactive, visual field guide to garbage collection and runtime memory management: from tri-color marking, generational heaps, and card tables to g1gc regions, zgc colored pointers, and safepoints. runtimes &amp; storage">
+      <div class="card-top">
+        <span class="card-cat">Runtimes &amp; Storage</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Garbage Collection &amp; Managed Runtimes, Heap by Heap</h2>
+      <p class="card-desc">An interactive, visual field guide to garbage collection and runtime memory management: from Tri-Color marking, generational heaps, and Card Tables to G1GC regions, ZGC colored pointers, and safepoints.</p>
+      <div class="card-meta">
+        <span>14 chapters</span>
+        <span>&middot;</span>
+        <span>15 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/storage-engines/index.html" data-cat="Runtimes &amp; Storage" data-search="storage engines storage engines &amp; database internals, block by block an interactive, visual field guide to storage engines and database internals: from nand flash, slotted pages, and b+ trees to lsm compaction, buffer pools, aries recovery, and mvcc. runtimes &amp; storage">
+      <div class="card-top">
+        <span class="card-cat">Runtimes &amp; Storage</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Storage Engines &amp; Database Internals, Block by Block</h2>
+      <p class="card-desc">An interactive, visual field guide to storage engines and database internals: from NAND flash, slotted pages, and B+ trees to LSM compaction, buffer pools, ARIES recovery, and MVCC.</p>
+      <div class="card-meta">
+        <span>15 chapters</span>
+        <span>&middot;</span>
+        <span>16 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/erasure-coding/index.html" data-cat="Runtimes &amp; Storage" data-search="erasure coding erasure coding &amp; storage math, bit by bit an interactive, visual field guide to storage mathematics, erasure coding, and data compression: from galois fields and reed-solomon matrices to hdfs 3.0 striped cells, locally repairable codes (lrc), and lz77. runtimes &amp; storage">
+      <div class="card-top">
+        <span class="card-cat">Runtimes &amp; Storage</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Erasure Coding &amp; Storage Math, Bit by Bit</h2>
+      <p class="card-desc">An interactive, visual field guide to storage mathematics, erasure coding, and data compression: from Galois Fields and Reed-Solomon matrices to HDFS 3.0 striped cells, Locally Repairable Codes (LRC), and LZ77.</p>
+      <div class="card-meta">
+        <span>15 chapters</span>
+        <span>&middot;</span>
+        <span>16 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/distributed-systems/index.html" data-cat="Architecture" data-search="distributed systems distributed systems, node by node an interactive, visual field guide to distributed systems fundamentals: from physical clock drift, lamport timestamps, and vector clocks to raft, multi-paxos, pbft byzantine fault tolerance, and google spanner truetime. architecture">
+      <div class="card-top">
+        <span class="card-cat">Architecture</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>Distributed Systems, Node by Node</h2>
+      <p class="card-desc">An interactive, visual field guide to distributed systems fundamentals: from physical clock drift, Lamport timestamps, and Vector Clocks to Raft, Multi-Paxos, PBFT Byzantine fault tolerance, and Google Spanner TrueTime.</p>
+      <div class="card-meta">
+        <span>16 chapters</span>
+        <span>&middot;</span>
+        <span>17 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/system-design/index.html" data-cat="Architecture" data-search="system design system design, component by component an interactive, visual field guide to system design fundamentals: from low-level design (solid, lru, lock-free cas) and distributed infrastructure (load balancing, consistent hashing, rate limiting) to raft consensus, kafka, and hyperscale case studies. architecture">
+      <div class="card-top">
+        <span class="card-cat">Architecture</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>System Design, Component by Component</h2>
+      <p class="card-desc">An interactive, visual field guide to system design fundamentals: from Low-Level Design (SOLID, LRU, Lock-Free CAS) and Distributed Infrastructure (Load Balancing, Consistent Hashing, Rate Limiting) to Raft Consensus, Kafka, and hyperscale case studies.</p>
+      <div class="card-meta">
+        <span>28 chapters</span>
+        <span>&middot;</span>
+        <span>29 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    <a class="topic-card" href="topics/cfa-l2-quants/index.html" data-cat="Quantitative" data-search="cfa l2 quants cfa level ii: quantitative methods, model by model an interactive, visual field guide to the official cfa level ii quantitative methods curriculum: multiple regression, anova, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and big data financial pipelines. quantitative">
+      <div class="card-top">
+        <span class="card-cat">Quantitative</span>
+        <span class="card-ver">V1</span>
+      </div>
+      <h2>CFA Level II: Quantitative Methods, Model by Model</h2>
+      <p class="card-desc">An interactive, visual field guide to the official CFA Level II Quantitative Methods curriculum: multiple regression, ANOVA, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and Big Data financial pipelines.</p>
+      <div class="card-meta">
+        <span>22 chapters</span>
+        <span>&middot;</span>
+        <span>23 interactive figures</span>
+        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
+      </div>
+    </a>
+    </section>
+
+    <footer class="hub-footer">
+      <span>Generated from <code>topics.json</code> via <code>scripts/build_hub.py</code></span>
+      <span><a href="https://github.com/deepshah08/a2z">github.com/deepshah08/a2z</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const root = document.documentElement;
+    const tbtn = document.getElementById("hub-theme-toggle");
+    const isDark = () => root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const syncBtn = () => { tbtn.textContent = isDark() ? "Light Mode" : "Dark Mode"; };
+    syncBtn();
+    tbtn.addEventListener("click", () => {
+      const next = isDark() ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      localStorage.setItem("os-theme", next);
+      syncBtn();
+    });
+
+    const search = document.getElementById("hub-search");
+    const cards = Array.from(document.querySelectorAll(".topic-card"));
+    const buttons = Array.from(document.querySelectorAll(".cat-btn"));
+    let activeCat = "all";
+
+    const applyFilter = () => {
+      const q = search.value.trim().toLowerCase();
+      cards.forEach((c) => {
+        const matchCat = activeCat === "all" || c.dataset.cat === activeCat;
+        const matchQ = !q || c.dataset.search.includes(q);
+        c.hidden = !(matchCat && matchQ);
+      });
+    };
+    search.addEventListener("input", applyFilter);
+    buttons.forEach((b) => {
+      b.addEventListener("click", () => {
+        activeCat = b.dataset.cat;
+        buttons.forEach((x) => x.classList.toggle("is-active", x === b));
+        applyFilter();
+      });
+    });
+  </script>
+</body>
+</html>
