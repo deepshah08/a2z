@@ -8,11 +8,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../../shared/v1/style.css">
+  <link rel="stylesheet" href="../../shared/v2/style.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
           onload="if (typeof renderMathInElement === 'function') renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], throwOnError: false});"></script>
+  <meta name="color-scheme" content="light dark">
+  <script>
+  {
+    const saved = localStorage.getItem("os-theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  }
+  </script>
   <!-- A2Z-HUB-CSS -->
   <link rel="stylesheet" href="../../shared/hub-nav.css">
 </head>
@@ -37,25 +44,36 @@
 </nav>
 <!-- A2Z-HUB-NAV:END -->
 
-<header class="site-head">
-  <div class="brand">
-    <span class="badge">CURRICULUM</span>
-    <span class="title">Systems Performance, Flame by Flame</span>
-  </div>
-  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">◐ Theme</button>
-</header>
+<div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
-<section class="hero">
-  <div class="hero-text">
-    <p class="eyebrow">Interactive Systems Field Guide</p>
-    <h1>Systems Performance &amp; Linux Kernel Internals, Flame by Flame</h1>
-    <p class="lede">Synthesizing Brendan Gregg (<em>Systems Performance</em> &amp; <em>BPF Performance Tools</em>), Michael Kerrisk (<em>The Linux Programming Interface</em>), and Robert Love (<em>Linux Kernel Development</em>) into an explorable visual guide. From CFS CPU runqueues and hardware PMU topdown profiling to virtual memory TLB shootdowns, dirty page cache writeback, io_uring lockless submission queues, NAPI network softirqs, and eBPF flame graphs.</p>
-    <p class="hero-hint">↓ Scroll through the curriculum or test the live Queue Saturation &amp; USE Method Arena below.</p>
+<div class="masthead-sticky">
+  <div class="masthead-bar">
+    <div class="brand">
+      <span>Systems Performance, Flame by Flame</span>
+      <span class="brand-badge">2026 EDITION</span>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark theme" aria-pressed="false">Dark</button>
   </div>
-  <figure class="viz viz-hero" data-viz="perfHero">
-    <figcaption>Figure 00 — Queue Saturation &amp; USE Method Arena: Modulate resource utilization rho, observe the exponential queueing delay knee ($L_q = \frac{\rho^2}{1-\rho}$), and diagnose systems bottlenecks via Utilization, Saturation, and Errors.</figcaption>
-  </figure>
-</section>
+</div>
+
+<header class="masthead">
+  <div class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Interactive Systems Field Guide</p>
+      <h1>Systems Performance &amp; Linux Kernel Internals, Flame by Flame</h1>
+      <p class="lede">Synthesizing Brendan Gregg (<em>Systems Performance</em> &amp; <em>BPF Performance Tools</em>), Michael Kerrisk (<em>The Linux Programming Interface</em>), and Robert Love (<em>Linux Kernel Development</em>) into an explorable visual guide. From CFS CPU runqueues and hardware PMU topdown profiling to virtual memory TLB shootdowns, dirty page cache writeback, io_uring lockless submission queues, NAPI network softirqs, and eBPF flame graphs.</p>
+        <div class="hero-meta" aria-label="Guide overview">
+          <span class="hero-pill">4 Parts</span>
+          <span class="hero-pill">15 Chapters</span>
+          <span class="hero-pill">16 Live Simulators</span>
+        </div>
+      <p class="hero-hint">↓ Scroll through the curriculum or test the live Queue Saturation &amp; USE Method Arena below.</p>
+    </div>
+    <figure class="viz viz-hero" data-viz="perfHero">
+      <figcaption>Queue Saturation &amp; USE Method Arena: Modulate resource utilization rho, observe the exponential queueing delay knee ($L_q = \frac{\rho^2}{1-\rho}$), and diagnose systems bottlenecks via Utilization, Saturation, and Errors.</figcaption>
+    </figure>
+  </div>
+</header>
 
 <div class="layout">
   <nav class="toc" aria-label="Table of contents">
@@ -93,11 +111,11 @@
     <!-- ====================================================================
          PART I: CPU SCHEDULING & MICROARCHITECTURE
          ==================================================================== -->
-    <header class="part-header">
-      <span class="part-eyebrow">Part I</span>
-      <h2>CPU Scheduling &amp; Microarchitecture</h2>
-      <p class="part-desc">How the Linux kernel shares physical CPU cores among thousands of threads. Completely Fair Scheduling math, context switch penalties, and hardware performance monitoring units.</p>
-    </header>
+    <div class="part-head" id="part-1">
+      <span>Part I</span>
+      <h2 class="part-title">CPU Scheduling &amp; Microarchitecture</h2>
+      <p>How the Linux kernel shares physical CPU cores among thousands of threads. Completely Fair Scheduling math, context switch penalties, and hardware performance monitoring units.</p>
+    </div>
 
     <section class="chapter" id="cfs-scheduler">
       <div class="ch-meta"><span class="ch-num">01</span> <span class="ch-tag">Scheduler Math</span></div>
@@ -107,7 +125,7 @@
       $$\Delta vruntime = \Delta_{\text{exec}} \times \frac{W_{\text{NICE\_0}}}{W_i}$$
       <p>Tasks with lower nice values (higher priority) have larger weights $W_i$, causing their <code>vruntime</code> to advance much slower—granting them significantly more CPU execution time!</p>
       <figure class="viz" data-viz="cfsScheduler">
-        <figcaption>Figure 01 — CFS Red-Black Tree Simulator: Tick the scheduler to run the leftmost task, observe proportional vruntime advancement based on task nice weights, and inject high-priority tasks.</figcaption>
+        <figcaption>CFS Red-Black Tree Simulator: Tick the scheduler to run the leftmost task, observe proportional vruntime advancement based on task nice weights, and inject high-priority tasks.</figcaption>
       </figure>
     </section>
 
@@ -121,7 +139,7 @@
       </ul>
       <p>Switching between threads in the same process is relatively cheap ($\approx 300\text{--}500\text{ ns}$) because the virtual memory address space (<code>mm_struct</code>) remains unchanged. In contrast, switching between separate processes requires rewriting the <strong>CR3 register</strong>, invalidating CPU TLB entries and causing cold cache misses across L1 and L2 caches ($\approx 1.5\text{--}5\text{ }\mu\text{s}$).</p>
       <figure class="viz" data-viz="contextSwitch">
-        <figcaption>Figure 02 — Context Switch Architecture: Inspect register save operations, CR3 address space swaps, TLB invalidation penalties, and cross-core affinity migration.</figcaption>
+        <figcaption>Context Switch Architecture: Inspect register save operations, CR3 address space swaps, TLB invalidation penalties, and cross-core affinity migration.</figcaption>
       </figure>
     </section>
 
@@ -137,7 +155,7 @@
         <li><strong>Backend Bound:</strong> Execution units stalled waiting for memory operands (L3 LLC misses, DRAM latency) or functional unit resource contention.</li>
       </ul>
       <figure class="viz" data-viz="perfCounters">
-        <figcaption>Figure 03 — Topdown Microarchitecture Analyzer: Profile IPC (Instructions Per Cycle) and inspect pipeline slot allocation across Retiring, Bad Speculation, Frontend, and Backend bottlenecks.</figcaption>
+        <figcaption>Topdown Microarchitecture Analyzer: Profile IPC (Instructions Per Cycle) and inspect pipeline slot allocation across Retiring, Bad Speculation, Frontend, and Backend bottlenecks.</figcaption>
       </figure>
     </section>
 
@@ -147,18 +165,18 @@
       <p>In containerized production environments (Kubernetes, Docker), CPU limits are enforced via <strong>cgroups CFS Bandwidth Control</strong> (<code>cpu.max = quota period</code>, typically <code>quota / 100000</code>). When a container consumes its entire quota before the end of the 100ms period, the Linux kernel completely suspends all container threads until the next period begins.</p>
       <p>This causes catastrophic tail latency spikes (e.g. p99 jumping from 5ms to 80ms) even when average CPU utilization across the node is only 25%! Systems engineers monitor <code>/sys/fs/cgroup/cpu.stat</code> (<code>nr_throttled</code> and <code>throttled_usec</code>) to detect quota starvation.</p>
       <figure class="viz" data-viz="cfsThrottling">
-        <figcaption>Figure 04 — cgroups v2 CFS Bandwidth Throttling: Modulate container CPU quota and demand per 100ms slice, and trace hard execution freezes and tail latency spikes.</figcaption>
+        <figcaption>cgroups v2 CFS Bandwidth Throttling: Modulate container CPU quota and demand per 100ms slice, and trace hard execution freezes and tail latency spikes.</figcaption>
       </figure>
     </section>
 
     <!-- ====================================================================
          PART II: MEMORY SUBSYSTEM & PAGING
          ==================================================================== -->
-    <header class="part-header">
-      <span class="part-eyebrow">Part II</span>
-      <h2>Memory Subsystem &amp; Paging</h2>
-      <p class="part-desc">How Linux maps virtual address spaces to physical RAM. Page table walks, TLB shootdowns, copy-on-write page faults, and kernel page cache writeback.</p>
-    </header>
+    <div class="part-head" id="part-2">
+      <span>Part II</span>
+      <h2 class="part-title">Memory Subsystem &amp; Paging</h2>
+      <p>How Linux maps virtual address spaces to physical RAM. Page table walks, TLB shootdowns, copy-on-write page faults, and kernel page cache writeback.</p>
+    </div>
 
     <section class="chapter" id="tlb-shootdown">
       <div class="ch-meta"><span class="ch-num">05</span> <span class="ch-tag">Virtual Memory</span></div>
@@ -166,7 +184,7 @@
       <p>On x86_64 architecture, translating a 48-bit virtual address to a physical RAM address requires walking a 4-level hierarchical page table structure: <strong>PML4 $\rightarrow$ PDPT $\rightarrow$ PD $\rightarrow$ PT</strong>. A page walk costs up to 4 sequential DRAM reads ($\approx 150\text{--}200\text{ cycles}$).</p>
       <p>The <strong>Translation Lookaside Buffer (TLB)</strong> caches these translations, delivering single-cycle address lookups. However, when a thread frees or remaps memory (via <code>munmap()</code> or compaction), the kernel must guarantee no other CPU core holds stale translations in its local TLB. The kernel initiates a <strong>TLB Shootdown</strong>, sending Inter-Processor Interrupts (IPIs) across the memory bus to stall all remote cores until they flush their local TLB entries.</p>
       <figure class="viz" data-viz="tlbShootdown">
-        <figcaption>Figure 05 — x86_64 Page Walk &amp; TLB Shootdown: Trace 4-level page table hierarchy lookups and simulate multi-core Inter-Processor Interrupt (IPI) invalidation stalls.</figcaption>
+        <figcaption>x86_64 Page Walk &amp; TLB Shootdown: Trace 4-level page table hierarchy lookups and simulate multi-core Inter-Processor Interrupt (IPI) invalidation stalls.</figcaption>
       </figure>
     </section>
 
@@ -179,7 +197,7 @@
         <li><strong>Major Page Fault:</strong> The requested page must be loaded from persistent storage (e.g. swapped-out memory page or unmapped executable binary sector). The calling thread is suspended into uninterruptible sleep (<code>D</code> state) for milliseconds until disk read completes.</li>
       </ul>
       <figure class="viz" data-viz="pageFaultPipeline">
-        <figcaption>Figure 06 — Page Fault Pipeline: Allocate virtual memory, touch unallocated pages, and observe Resident Set Size (RSS) growth alongside Minor vs. Major fault counters.</figcaption>
+        <figcaption>Page Fault Pipeline: Allocate virtual memory, touch unallocated pages, and observe Resident Set Size (RSS) growth alongside Minor vs. Major fault counters.</figcaption>
       </figure>
     </section>
 
@@ -193,7 +211,7 @@
         <li><code>vm.dirty_ratio</code> (default 20%): When dirty memory crosses this hard ceiling, user-space processes calling <code>write()</code> are frozen and forced into synchronous writeout until dirty memory drops below the threshold!</li>
       </ul>
       <figure class="viz" data-viz="pageCacheWriteback">
-        <figcaption>Figure 07 — Page Cache Writeback Lab: Write dirty memory bursts into the Linux page cache, observe asynchronous background flush triggers, and simulate dirty_ratio write throttling.</figcaption>
+        <figcaption>Page Cache Writeback Lab: Write dirty memory bursts into the Linux page cache, observe asynchronous background flush triggers, and simulate dirty_ratio write throttling.</figcaption>
       </figure>
     </section>
 
@@ -203,18 +221,18 @@
       <p>While the kernel Buddy Allocator manages memory in coarse 4KB page frames, kernel internal data structures (such as <code>task_struct</code>, <code>inode</code>, <code>dentry</code>, and <code>mm_struct</code>) are typically only tens to hundreds of bytes. Allocating full 4KB pages would cause catastrophic internal memory fragmentation.</p>
       <p>The Linux <strong>SLUB Allocator</strong> carves page frames into uniform object slots. Each slab maintains an in-line freelist pointer chain. Allocating an object requires popping the head pointer in $O(1)$ time without taking coarse page-allocator locks, guaranteeing warm L1/L2 cache locality for frequent kernel object lifecycles.</p>
       <figure class="viz" data-viz="slabAllocator">
-        <figcaption>Figure 08 — SLUB Allocator Simulator: Slice 4KB page frames into uniform object caches, allocate and free kernel structs, and trace per-CPU freelist chains.</figcaption>
+        <figcaption>SLUB Allocator Simulator: Slice 4KB page frames into uniform object caches, allocate and free kernel structs, and trace per-CPU freelist chains.</figcaption>
       </figure>
     </section>
 
     <!-- ====================================================================
          PART III: BLOCK I/O & MODERN STORAGE
          ==================================================================== -->
-    <header class="part-header">
-      <span class="part-eyebrow">Part III</span>
-      <h2>Block I/O &amp; Modern Storage</h2>
-      <p class="part-desc">How Linux handles storage input/output: the multi-queue block layer (blk-mq), lockless shared-memory rings in io_uring, and eBPF block latency profiling.</p>
-    </header>
+    <div class="part-head" id="part-3">
+      <span>Part III</span>
+      <h2 class="part-title">Block I/O &amp; Modern Storage</h2>
+      <p>How Linux handles storage input/output: the multi-queue block layer (blk-mq), lockless shared-memory rings in io_uring, and eBPF block latency profiling.</p>
+    </div>
 
     <section class="chapter" id="block-io">
       <div class="ch-meta"><span class="ch-num">09</span> <span class="ch-tag">Block Layer</span></div>
@@ -226,7 +244,7 @@
       </ul>
       <p>I/O schedulers like <code>mq-deadline</code> and <code>BFQ</code> operate between these tiers, merging adjacent sectors to maximize sequential burst throughput.</p>
       <figure class="viz" data-viz="blockIoQueue">
-        <figcaption>Figure 09 — Linux Block I/O Layer: Trace BIO submissions from file systems into blk-mq per-CPU software staging queues and hardware NVMe dispatch rings.</figcaption>
+        <figcaption>Linux Block I/O Layer: Trace BIO submissions from file systems into blk-mq per-CPU software staging queues and hardware NVMe dispatch rings.</figcaption>
       </figure>
     </section>
 
@@ -239,7 +257,7 @@
         <li><strong>Completion Queue (CQ):</strong> The kernel posts Completion Queue Entries (CQEs) as hardware operations finish, ready for instant consumption by user space.</li>
       </ul>
       <figure class="viz" data-viz="ioUringRing">
-        <figcaption>Figure 10 — io_uring Lockless Ring Buffers: Submit asynchronous operations to the Submission Queue (SQ) and observe kernel reaping and Completion Queue (CQ) posting.</figcaption>
+        <figcaption>io_uring Lockless Ring Buffers: Submit asynchronous operations to the Submission Queue (SQ) and observe kernel reaping and Completion Queue (CQ) posting.</figcaption>
       </figure>
     </section>
 
@@ -249,18 +267,18 @@
       <p>Average latency (such as reported by <code>iostat</code>) is notoriously deceptive: an average disk latency of 2ms can easily conceal a bimodal distribution where 99% of requests complete in 50 microseconds while 1% suffer 100ms controller garbage-collection stalls!</p>
       <p>Using <strong>eBPF (Extended Berkeley Packet Filter)</strong> tools like Brendan Gregg's <code>biolatency</code>, engineers instrument the kernel block layer at zero runtime overhead. eBPF instruments the request issue and device completion tracepoints, recording request duration into in-kernel log2 histogram maps.</p>
       <figure class="viz" data-viz="ebpfDiskLatency">
-        <figcaption>Figure 11 — eBPF biolatency Histogram: Sample block I/O latency distributions in real time, inject tail-latency outliers, and uncover bimodal disk stalls.</figcaption>
+        <figcaption>eBPF biolatency Histogram: Sample block I/O latency distributions in real time, inject tail-latency outliers, and uncover bimodal disk stalls.</figcaption>
       </figure>
     </section>
 
     <!-- ====================================================================
          PART IV: NETWORKING & KERNEL PROFILING
          ==================================================================== -->
-    <header class="part-header">
-      <span class="part-eyebrow">Part IV</span>
-      <h2>Networking &amp; Kernel Profiling</h2>
-      <p class="part-desc">How Linux processes millions of packets per second, manages TCP buffer autotuning, verifies eBPF bytecode safety, and visualizes CPU stack profiles via Flame Graphs.</p>
-    </header>
+    <div class="part-head" id="part-4">
+      <span>Part IV</span>
+      <h2 class="part-title">Networking &amp; Kernel Profiling</h2>
+      <p>How Linux processes millions of packets per second, manages TCP buffer autotuning, verifies eBPF bytecode safety, and visualizes CPU stack profiles via Flame Graphs.</p>
+    </div>
 
     <section class="chapter" id="network-napi">
       <div class="ch-meta"><span class="ch-num">12</span> <span class="ch-tag">Network RX/TX</span></div>
@@ -268,7 +286,7 @@
       <p>When high-speed network interfaces receive hundreds of thousands of packets per second, handling each packet with a dedicated hardware CPU interrupt triggers an <strong>Interrupt Storm</strong>, starving user-space applications of CPU cycles.</p>
       <p>The Linux <strong>New API (NAPI)</strong> subsystem uses hybrid polling: the first packet triggers a hardware interrupt, which schedules the network softirq (<code>net_rx_action</code>) and immediately <em>disables further hardware interrupts</em> on the NIC. The kernel then polls and drains up to 64 packets per poll budget from the DMA ring buffer. If packets remain, the softirq daemon (<code>ksoftirqd</code>) continues processing without context switching into interrupt handlers.</p>
       <figure class="viz" data-viz="networkNapiRing">
-        <figcaption>Figure 12 — Linux Network RX Path: Compare legacy per-packet interrupt storms against NAPI hybrid softirq polling across NIC DMA rings.</figcaption>
+        <figcaption>Linux Network RX Path: Compare legacy per-packet interrupt storms against NAPI hybrid softirq polling across NIC DMA rings.</figcaption>
       </figure>
     </section>
 
@@ -279,7 +297,7 @@
       $$\text{BDP} = \text{Bandwidth (bits/sec)} \times \text{Round-Trip Time (sec)}$$
       <p>If socket buffers (<code>tcp_rmem</code> and <code>tcp_wmem</code>) are capped smaller than the BDP, the sender will stall waiting for ACKs before filling the physical bandwidth capacity of the link. Linux dynamic TCP buffer autotuning automatically expands socket receive and send windows up to configured maximum limits to match active network BDP.</p>
       <figure class="viz" data-viz="skBuffTuning">
-        <figcaption>Figure 13 — TCP Bandwidth-Delay Product &amp; Buffer Tuning: Adjust RTT latency and link bandwidth, observe socket buffer starvation stalls, and autotune tcp_rmem limits.</figcaption>
+        <figcaption>TCP Bandwidth-Delay Product &amp; Buffer Tuning: Adjust RTT latency and link bandwidth, observe socket buffer starvation stalls, and autotune tcp_rmem limits.</figcaption>
       </figure>
     </section>
 
@@ -289,7 +307,7 @@
       <p><strong>eBPF (Extended Berkeley Packet Filter)</strong> is an in-kernel virtual machine that allows running sandboxed user-written bytecode directly inside the Linux kernel without modifying kernel source code or loading risky kernel modules.</p>
       <p>Before any eBPF program is loaded, the kernel passes it through the <strong>eBPF Verifier</strong>. The verifier traverses the Directed Acyclic Graph (DAG) of all possible code paths, proving mathematical invariants: the program must terminate (no unbounded loops), must not dereference uninitialized or out-of-bounds pointers, and must not leak kernel memory. Once verified, an in-kernel JIT compiler converts the bytecode into native machine code.</p>
       <figure class="viz" data-viz="ebpfEngine">
-        <figcaption>Figure 14 — eBPF Safety Verifier &amp; JIT Pipeline: Attach eBPF bytecode to kprobes and tracepoints, simulate verifier safety rejections, and inspect BPF map storage.</figcaption>
+        <figcaption>eBPF Safety Verifier &amp; JIT Pipeline: Attach eBPF bytecode to kprobes and tracepoints, simulate verifier safety rejections, and inspect BPF map storage.</figcaption>
       </figure>
     </section>
 
@@ -303,7 +321,7 @@
       </ul>
       <p>Crucially, <strong>On-CPU profiling</strong> reveals compute churn and algorithmic bottlenecks, while <strong>Off-CPU profiling</strong> (measuring time spent blocked in <code>schedule()</code>) reveals lock contention, file I/O delays, and network socket stalls!</p>
       <figure class="viz" data-viz="flameGraphExplorer">
-        <figcaption>Figure 15 — Interactive Flame Graph Explorer: Toggle between On-CPU execution profiles and Off-CPU blocking stalls, inspect hot frames, and trace stack hierarchies.</figcaption>
+        <figcaption>Interactive Flame Graph Explorer: Toggle between On-CPU execution profiles and Off-CPU blocking stalls, inspect hot frames, and trace stack hierarchies.</figcaption>
       </figure>
     </section>
 
@@ -315,7 +333,7 @@
   <p>Curricular sources: Brendan Gregg (<em>Systems Performance</em> &amp; <em>BPF Performance Tools</em>), Michael Kerrisk (<em>The Linux Programming Interface</em>), Robert Love (<em>Linux Kernel Development</em>).</p>
 </footer>
 
-<script src="../../shared/v1/core.js"></script>
+<script src="../../shared/v2/core.js"></script>
 <script src="assets/viz-cpu-scheduling.js"></script>
 <script src="assets/viz-memory-paging.js"></script>
 <script src="assets/viz-io-networking-ebpf.js"></script>

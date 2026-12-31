@@ -384,7 +384,7 @@ def build_hub_index(topics: list[dict]) -> None:
       <div class="stat"><strong>{len(topics)}</strong>Topics</div>
       <div class="stat"><strong>{total_chapters}</strong>Chapters</div>
       <div class="stat"><strong>{total_widgets}</strong>Interactive Figures</div>
-      <div class="stat"><strong>2</strong>Shared Asset Tiers (v1 &amp; v2)</div>
+      <div class="stat"><strong>1</strong>Shared Asset Tier (v2)</div>
     </section>
 
     <section class="controls" aria-label="Filter topics">
