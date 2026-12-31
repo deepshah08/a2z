@@ -65,13 +65,86 @@ def main() -> int:
         if t["title"] not in idx_html and t["shortTitle"] not in idx_html:
             errors.append(f"INDEX MISSING CARD for {t['slug']}")
 
+    # Verify embedded chapter index, placeholder examples, and target chapter concepts
+    idx_match = re.search(
+        r'<script id="hub-chapter-index" type="application/json">(.*?)</script>',
+        idx_html,
+        re.S,
+    )
+    if not idx_match:
+        errors.append("INDEX MISSING #hub-chapter-index JSON payload")
+    else:
+        raw_json = idx_match.group(1).replace("<\\/", "</")
+        if len(raw_json.encode("utf-8")) > 30 * 1024:
+            errors.append(
+                f"CHAPTER INDEX PAYLOAD TOO LARGE: {len(raw_json.encode('utf-8'))} bytes (> 30 KB)"
+            )
+        try:
+            chapter_index = json.loads(raw_json)
+        except json.JSONDecodeError as exc:
+            errors.append(f"INVALID CHAPTER INDEX JSON: {exc}")
+            chapter_index = {}
+
+        total_expected = sum(t.get("chapters", 0) for t in topics)
+        total_indexed = sum(len(v) for v in chapter_index.values())
+        if total_indexed != total_expected:
+            errors.append(
+                f"CHAPTER INDEX COUNT MISMATCH: indexed {total_indexed}, expected {total_expected}"
+            )
+
+        topic_haystacks: dict[str, str] = {}
+        for t in topics:
+            slug = t["slug"]
+            chs = chapter_index.get(slug, [])
+            if len(chs) != t.get("chapters", 0):
+                errors.append(
+                    f"CHAPTER COUNT MISMATCH for {slug}: indexed {len(chs)}, expected {t.get('chapters', 0)}"
+                )
+            topic_file = (ROOT / "topics" / slug / "index.html").read_text(encoding="utf-8")
+            for ch in chs:
+                ch_id = ch[0]
+                if f'id="{ch_id}"' not in topic_file:
+                    errors.append(f"BROKEN CHAPTER ANCHOR #{ch_id} in {slug}")
+            ch_text = " ".join(f"{c[2]} {c[3] if len(c) > 3 else ''}" for c in chs)
+            topic_haystacks[slug] = (
+                f"{t['shortTitle']} {t['title']} {t['description']} {t['category']} {ch_text}"
+            ).lower()
+
+        placeholder_m = re.search(r'id="hub-search"[^>]*placeholder="([^"]+)"', idx_html)
+        if not placeholder_m:
+            errors.append("INDEX MISSING #hub-search placeholder")
+        else:
+            placeholder = placeholder_m.group(1)
+            if "arima" in placeholder.lower():
+                errors.append("STALE PLACEHOLDER EXAMPLE: ARIMA still present in #hub-search placeholder")
+            ex_m = re.search(r"\(e\.g\.\s*([^)]+)\)", placeholder)
+            if ex_m:
+                for ex in [p.strip() for p in ex_m.group(1).split(",") if p.strip()]:
+                    if not any(ex.lower() in hay for hay in topic_haystacks.values()):
+                        errors.append(f"DEAD PLACEHOLDER EXAMPLE: '{ex}' matches 0 topics")
+
+        required_queries = {
+            "AR(1)": "cfa-l2-quants",
+            "Dickey-Fuller": "cfa-l2-quants",
+            "Lasso": "cfa-l2-quants",
+            "PCA": "cfa-l2-quants",
+            "Dijkstra": "networks-fundamentals",
+            "WAL": "storage-engines",
+            "Bloom": "system-design",
+        }
+        for query, expected_slug in required_queries.items():
+            ql = query.lower()
+            chs = chapter_index.get(expected_slug, [])
+            if not any(ql in f"{c[2]} {c[3] if len(c) > 3 else ''}".lower() for c in chs):
+                errors.append(f"MISSING CHAPTER MATCH: '{query}' did not match any chapter in {expected_slug}")
+
     if errors:
         print(f"FAIL ({len(errors)} error(s)):")
         for e in errors:
             print(f"  - {e}")
         return 1
 
-    print(f"PASS: Verified root hub + {len(topics)} topics, all local links/assets/viz scripts & navbars intact.")
+    print(f"PASS: Verified root hub + {len(topics)} topics, all local links/assets/viz scripts, chapter index & navbars intact.")
     return 0
 
 

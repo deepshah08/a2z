@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import html
+from html.parser import HTMLParser
 import json
 import pathlib
 import re
@@ -14,6 +15,166 @@ MANIFEST_PATH = ROOT / "topics.json"
 NAV_START = "<!-- A2Z-HUB-NAV:START -->"
 NAV_END = "<!-- A2Z-HUB-NAV:END -->"
 CSS_MARKER = "<!-- A2Z-HUB-CSS -->"
+
+PLACEHOLDER_EXAMPLES = ["Raft", "TLB", "ZGC", "Reed-Solomon", "Dickey-Fuller"]
+EMPTY_STATE_SUGGESTIONS = ["Dickey-Fuller", "Raft", "TLB", "Bloom"]
+
+
+def _clean_chapter_title(raw: str) -> str:
+    """Normalize whitespace and clean simple inline LaTeX delimiters for plain-text display."""
+    text = " ".join(raw.split())
+    if "$" in text:
+        text = re.sub(r"\$([^$]+)\$", r"\1", text)
+        text = text.replace(r"\times", "×").replace(r"\cdot", "·")
+        text = re.sub(r"\^\{([^}]+)\}", r"^\1", text)
+    return " ".join(text.split())
+
+
+class _ChapterHTMLParser(HTMLParser):
+    """Stdlib HTML parser extracting chapter anchor IDs, numbers, titles, tags, and TOC labels."""
+
+    def __init__(self, require_chapter_class: bool = True) -> None:
+        super().__init__(convert_charrefs=True)
+        self.require_chapter_class = require_chapter_class
+        self.chapters: list[dict[str, str]] = []
+        self.toc_labels: dict[str, str] = {}
+        self._depth = 0
+        self._in_chapter = False
+        self._chapter_depth = 0
+        self._cur: dict[str, str] | None = None
+        self._capture_field: str | None = None
+        self._capture_depth = 0
+        self._capture_buf: list[str] = []
+        self._toc_href: str | None = None
+        self._toc_depth = 0
+        self._toc_buf: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._depth += 1
+        attr_map = dict(attrs)
+        cls_tokens = (attr_map.get("class") or "").split()
+        el_id = (attr_map.get("id") or "").strip()
+
+        if tag == "a" and not self._in_chapter:
+            href = (attr_map.get("href") or "").strip()
+            if href.startswith("#") and len(href) > 1:
+                self._toc_href = href[1:]
+                self._toc_depth = self._depth
+                self._toc_buf = []
+
+        if not self._in_chapter and tag in ("section", "article") and el_id:
+            if not self.require_chapter_class or "chapter" in cls_tokens:
+                self._in_chapter = True
+                self._chapter_depth = self._depth
+                self._cur = {"id": el_id, "num": "", "tag": "", "title": ""}
+                return
+
+        if self._in_chapter and self._cur is not None and self._capture_field is None:
+            if not self._cur["title"] and tag in ("h2", "h3"):
+                self._capture_field = "title"
+                self._capture_depth = self._depth
+                self._capture_buf = []
+            elif not self._cur["num"] and "ch-num" in cls_tokens:
+                self._capture_field = "num"
+                self._capture_depth = self._depth
+                self._capture_buf = []
+            elif not self._cur["tag"] and "ch-tag" in cls_tokens:
+                self._capture_field = "tag"
+                self._capture_depth = self._depth
+                self._capture_buf = []
+
+    def handle_data(self, data: str) -> None:
+        if self._capture_field is not None:
+            self._capture_buf.append(data)
+        if self._toc_href is not None:
+            self._toc_buf.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._toc_href is not None:
+            if self._depth == self._toc_depth and tag == "a":
+                label = " ".join("".join(self._toc_buf).split())
+                if label and self._toc_href not in self.toc_labels:
+                    self.toc_labels[self._toc_href] = label
+                self._toc_href = None
+                self._toc_buf = []
+            elif tag == "span":
+                self._toc_buf.append(" ")
+
+        if self._capture_field is not None and self._depth == self._capture_depth:
+            val = " ".join("".join(self._capture_buf).split())
+            if self._cur is not None:
+                self._cur[self._capture_field] = val
+            self._capture_field = None
+            self._capture_buf = []
+
+        if self._in_chapter and self._depth == self._chapter_depth and tag in ("section", "article"):
+            if self._cur is not None and self._cur["title"]:
+                self.chapters.append(self._cur)
+            self._in_chapter = False
+            self._cur = None
+
+        self._depth = max(0, self._depth - 1)
+
+
+def extract_topic_chapters(topic_html: str) -> list[list[str]]:
+    """Extract compact chapter tuples [id, num, title] or [id, num, title, extra] from a topic guide."""
+    parser = _ChapterHTMLParser(require_chapter_class=True)
+    parser.feed(topic_html)
+    raw_chapters = parser.chapters
+    toc_labels = parser.toc_labels
+
+    if not raw_chapters:
+        fallback = _ChapterHTMLParser(require_chapter_class=False)
+        fallback.feed(topic_html)
+        raw_chapters = fallback.chapters
+        if not toc_labels:
+            toc_labels = fallback.toc_labels
+
+    result: list[list[str]] = []
+    for idx, ch in enumerate(raw_chapters, start=1):
+        ch_id = ch["id"]
+        raw_num = ch["num"].strip()
+        num = raw_num.lstrip("0") or raw_num if raw_num.isdigit() else (raw_num or str(idx))
+        title = _clean_chapter_title(ch["title"])
+        title_lower = title.lower()
+
+        seen_extra: set[str] = set()
+        extra_tokens: list[str] = []
+        for candidate in (ch["tag"], toc_labels.get(ch_id, "")):
+            cleaned = _clean_chapter_title(candidate)
+            if not cleaned:
+                continue
+            # Strip leading chapter number prefix from TOC labels (e.g. "12 WAL & ...")
+            cleaned = re.sub(r"^\d+\s+", "", cleaned).strip()
+            for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9._/+-]*", cleaned):
+                tl = token.lower()
+                if len(tl) < 2 or tl in title_lower or tl in seen_extra:
+                    continue
+                seen_extra.add(tl)
+                extra_tokens.append(token)
+
+        entry = [ch_id, num, title]
+        if extra_tokens:
+            entry.append(" ".join(extra_tokens))
+        result.append(entry)
+
+    return result
+
+
+def validate_search_examples(
+    examples: list[str],
+    card_search_blobs: dict[str, str],
+    label: str = "search placeholder",
+) -> None:
+    """Fail the build if any advertised search example matches zero topic cards."""
+    missing = [
+        ex for ex in examples
+        if not any(ex.lower() in blob for blob in card_search_blobs.values())
+    ]
+    if missing:
+        raise ValueError(
+            f"Build check failed: {label} example(s) matched 0 topic cards: {', '.join(missing)}"
+        )
 
 
 def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) -> str:
@@ -77,8 +238,8 @@ def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
     idx_path.write_text(content, encoding="utf-8")
 
 
-def build_hub_index(topics: list[dict]) -> None:
-    """Generate the centralized root index.html landing page."""
+def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
+    """Generate the centralized root index.html landing page and return extracted chapter index."""
     categories = []
     for t in topics:
         if t["category"] not in categories:
@@ -87,38 +248,78 @@ def build_hub_index(topics: list[dict]) -> None:
     total_chapters = sum(t.get("chapters", 0) for t in topics)
     total_widgets = sum(t.get("vizWidgets", 0) for t in topics)
 
-    filter_btns = ['      <button class="cat-btn is-active" data-cat="all" type="button">All Topics</button>']
+    filter_btns = [
+        '      <button class="cat-btn is-active" data-cat="all" type="button" aria-pressed="true">All Topics</button>'
+    ]
     for cat in categories:
         esc = html.escape(cat)
-        filter_btns.append(f'      <button class="cat-btn" data-cat="{esc}" type="button">{esc}</button>')
+        filter_btns.append(
+            f'      <button class="cat-btn" data-cat="{esc}" type="button" aria-pressed="false">{esc}</button>'
+        )
 
+    chapter_index: dict[str, list[list[str]]] = {}
+    card_search_blobs: dict[str, str] = {}
     cards = []
+
     for t in topics:
         slug = t["slug"]
+        topic_html = (ROOT / "topics" / slug / "index.html").read_text(encoding="utf-8")
+        chapters = extract_topic_chapters(topic_html)
+        chapter_index[slug] = chapters
+
         cat = html.escape(t["category"])
         title = html.escape(t["title"])
-        short_title = html.escape(t["shortTitle"])
         desc = html.escape(t["description"])
         ver = html.escape(t["styleVersion"].upper())
         ch = t.get("chapters", 0)
         vz = t.get("vizWidgets", 0)
+
+        meta_search_blob = " ".join(
+            [
+                t["shortTitle"],
+                t["title"],
+                t["description"],
+                t["category"],
+            ]
+        ).lower()
+        chapter_search_terms = " ".join(
+            f"{c[2]} {c[3] if len(c) > 3 else ''}".strip() for c in chapters
+        ).lower()
+        card_search_blobs[slug] = f"{meta_search_blob} {chapter_search_terms}".strip()
+        escaped_search = html.escape(meta_search_blob, quote=True)
+
         cards.append(
-            f'    <a class="topic-card" href="topics/{slug}/index.html" '
-            f'data-cat="{cat}" data-search="{(short_title + " " + title + " " + desc + " " + cat).lower()}">\n'
+            f'    <article class="topic-card" data-slug="{html.escape(slug)}" '
+            f'data-cat="{cat}" data-search="{escaped_search}">\n'
             f'      <div class="card-top">\n'
             f'        <span class="card-cat">{cat}</span>\n'
             f'        <span class="card-ver">{ver}</span>\n'
             f'      </div>\n'
-            f'      <h2>{title}</h2>\n'
+            f'      <h2><a class="card-primary-link" href="topics/{slug}/index.html">{title}</a></h2>\n'
             f'      <p class="card-desc">{desc}</p>\n'
+            f'      <div class="card-matches" hidden></div>\n'
             f'      <div class="card-meta">\n'
             f'        <span>{ch} chapters</span>\n'
             f'        <span>&middot;</span>\n'
             f'        <span>{vz} interactive figures</span>\n'
             f'        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>\n'
             f'      </div>\n'
-            f'    </a>'
+            f'    </article>'
         )
+
+    validate_search_examples(PLACEHOLDER_EXAMPLES, card_search_blobs, label="search placeholder")
+    validate_search_examples(EMPTY_STATE_SUGGESTIONS, card_search_blobs, label="empty-state suggestion")
+
+    placeholder_text = (
+        f"Search topics, concepts (e.g. {', '.join(PLACEHOLDER_EXAMPLES)})..."
+    )
+    suggestion_btns = [
+        f'        <button class="suggestion-btn" type="button" data-query="{html.escape(ex, quote=True)}">{html.escape(ex)}</button>'
+        for ex in EMPTY_STATE_SUGGESTIONS
+    ]
+    chapter_index_json = json.dumps(chapter_index, ensure_ascii=False, separators=(",", ":")).replace(
+        "</", "<\\/"
+    )
 
     nav_html = render_nav(topics, active_slug=None, root_prefix="")
 
@@ -144,20 +345,26 @@ def build_hub_index(topics: list[dict]) -> None:
     :root {{
       --bg: #f8fafc;
       --surface: #ffffff;
+      --surface-inset: #f2f4f7;
       --text: #0f172a;
       --muted: #475569;
       --border: rgba(15, 23, 42, 0.12);
+      --border-subtle: rgba(15, 23, 42, 0.08);
       --accent: #2563eb;
+      --accent-fg: #ffffff;
       --accent-soft: rgba(37, 99, 235, 0.1);
       --shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
     }}
     :root[data-theme="dark"] {{
       --bg: #0b1120;
       --surface: #111827;
+      --surface-inset: rgba(148, 163, 184, 0.08);
       --text: #f8fafc;
       --muted: #94a3b8;
       --border: rgba(148, 163, 184, 0.18);
+      --border-subtle: rgba(148, 163, 184, 0.12);
       --accent: #60a5fa;
+      --accent-fg: #0b1120;
       --accent-soft: rgba(96, 165, 250, 0.14);
       --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
     }}
@@ -165,10 +372,13 @@ def build_hub_index(topics: list[dict]) -> None:
       :root:not([data-theme="light"]) {{
         --bg: #0b1120;
         --surface: #111827;
+        --surface-inset: rgba(148, 163, 184, 0.08);
         --text: #f8fafc;
         --muted: #94a3b8;
         --border: rgba(148, 163, 184, 0.18);
+        --border-subtle: rgba(148, 163, 184, 0.12);
         --accent: #60a5fa;
+        --accent-fg: #0b1120;
         --accent-soft: rgba(96, 165, 250, 0.14);
         --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
       }}
@@ -180,6 +390,10 @@ def build_hub_index(topics: list[dict]) -> None:
       color: var(--text);
       font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       line-height: 1.5;
+    }}
+    :focus-visible {{
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }}
     .wrap {{
       max-width: 1240px;
@@ -251,18 +465,65 @@ def build_hub_index(topics: list[dict]) -> None:
       gap: 12px;
       flex-wrap: wrap;
       align-items: center;
-      margin-bottom: 24px;
+      margin-bottom: 14px;
     }}
-    .search-input {{
+    .search-wrap {{
+      position: relative;
       flex: 1;
       min-width: 240px;
-      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+    }}
+    .search-icon {{
+      position: absolute;
+      left: 13px;
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+      pointer-events: none;
+    }}
+    .search-input {{
+      width: 100%;
+      padding: 10px 36px 10px 38px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
+      font-family: inherit;
       font-size: 14px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }}
+    .search-input:focus {{
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      outline: none;
+    }}
+    .search-input::-webkit-search-cancel-button {{
+      -webkit-appearance: none;
+      appearance: none;
+    }}
+    .search-clear-btn {{
+      position: absolute;
+      right: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+    }}
+    .search-clear-btn:hover {{
+      background: var(--surface-inset);
+      color: var(--text);
+    }}
+    .search-clear-btn[hidden] {{ display: none; }}
     .cat-filters {{
       display: flex;
       gap: 6px;
@@ -274,21 +535,61 @@ def build_hub_index(topics: list[dict]) -> None:
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--muted);
+      font-family: "IBM Plex Mono", monospace;
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }}
+    .cat-btn:hover {{
+      color: var(--text);
+      border-color: var(--accent);
     }}
     .cat-btn.is-active {{
       background: var(--accent);
-      color: #fff;
+      color: var(--accent-fg);
       border-color: var(--accent);
+      font-weight: 600;
     }}
+    .results-bar {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 0 12px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+    }}
+    .results-status {{
+      margin: 0;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }}
+    .clear-filters-btn {{
+      padding: 2px 4px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--accent);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }}
+    .clear-filters-btn:hover {{
+      text-decoration: underline;
+    }}
+    .clear-filters-btn[hidden] {{ display: none; }}
     .grid {{
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
       gap: 16px;
     }}
+    .grid[hidden] {{ display: none; }}
     .topic-card {{
+      position: relative;
       display: flex;
       flex-direction: column;
       padding: 20px;
@@ -296,13 +597,16 @@ def build_hub_index(topics: list[dict]) -> None:
       border: 1px solid var(--border);
       background: var(--surface);
       color: inherit;
-      text-decoration: none;
       box-shadow: var(--shadow);
-      transition: transform 140ms ease, border-color 140ms ease;
+      transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
     }}
     .topic-card:hover {{
       transform: translateY(-2px);
       border-color: var(--accent);
+    }}
+    .topic-card:has(.card-primary-link:focus-visible) {{
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }}
     .topic-card[hidden] {{ display: none; }}
     .card-top {{
@@ -333,11 +637,70 @@ def build_hub_index(topics: list[dict]) -> None:
       font-size: 20px;
       line-height: 1.2;
     }}
+    .card-primary-link {{
+      color: inherit;
+      text-decoration: none;
+    }}
+    .card-primary-link::after {{
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      border-radius: inherit;
+    }}
+    .card-primary-link:focus-visible {{
+      outline: none;
+    }}
     .card-desc {{
       margin: 0 0 16px;
       color: var(--muted);
       font-size: 13.5px;
       flex: 1;
+    }}
+    .card-matches {{
+      position: relative;
+      z-index: 2;
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-inset);
+    }}
+    .card-matches[hidden] {{ display: none; }}
+    .card-matches-label {{
+      margin: 0 0 8px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }}
+    .card-matches-list {{
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }}
+    .chapter-match-link {{
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--accent);
+      text-decoration: none;
+      border-radius: 4px;
+    }}
+    .chapter-match-link:hover {{
+      text-decoration: underline;
+    }}
+    .card-matches-more {{
+      margin: 8px 0 0;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      color: var(--muted);
     }}
     .card-meta {{
       display: flex;
@@ -353,6 +716,74 @@ def build_hub_index(topics: list[dict]) -> None:
       margin-left: auto;
       color: var(--accent);
       font-weight: 600;
+    }}
+    .empty-state {{
+      padding: 40px 24px;
+      border-radius: 14px;
+      border: 1px dashed var(--border);
+      background: var(--surface);
+      text-align: center;
+      box-shadow: var(--shadow);
+    }}
+    .empty-state[hidden] {{ display: none; }}
+    .empty-state h2 {{
+      margin: 0 0 8px;
+      font-family: "Bricolage Grotesque", sans-serif;
+      font-size: 22px;
+      line-height: 1.2;
+    }}
+    .empty-state-message {{
+      margin: 0 auto 20px;
+      max-width: 56ch;
+      color: var(--muted);
+      font-size: 14px;
+    }}
+    .empty-suggestions-label {{
+      margin: 0 0 10px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }}
+    .empty-suggestions {{
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }}
+    .suggestion-btn {{
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-inset);
+      color: var(--accent);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }}
+    .suggestion-btn:hover {{
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }}
+    .empty-reset-btn {{
+      padding: 9px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 120ms ease;
+    }}
+    .empty-reset-btn:hover {{
+      opacity: 0.92;
     }}
     .hub-footer {{
       margin-top: 40px;
@@ -388,14 +819,36 @@ def build_hub_index(topics: list[dict]) -> None:
     </section>
 
     <section class="controls" aria-label="Filter topics">
-      <input id="hub-search" class="search-input" type="search" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, ARIMA)..." autocomplete="off">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
+          <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        </svg>
+        <input id="hub-search" class="search-input" type="search" aria-label="Search topics and chapters" placeholder="{html.escape(placeholder_text, quote=True)}" autocomplete="off">
+        <button id="hub-search-clear" class="search-clear-btn" type="button" aria-label="Clear search" hidden>&times;</button>
+      </div>
       <div class="cat-filters" role="group" aria-label="Category filter">
 {chr(10).join(filter_btns)}
       </div>
     </section>
 
+    <div class="results-bar">
+      <p id="hub-results-status" class="results-status" role="status" aria-live="polite" aria-atomic="true">Showing {len(topics)} of {len(topics)} topics</p>
+      <button id="hub-clear-filters" class="clear-filters-btn" type="button" hidden>Clear filters</button>
+    </div>
+
     <section class="grid" id="topic-grid">
 {chr(10).join(cards)}
+    </section>
+
+    <section id="empty-state" class="empty-state" aria-labelledby="empty-state-title" hidden>
+      <h2 id="empty-state-title">No matching topics or chapters</h2>
+      <p id="empty-state-message" class="empty-state-message">No guides matched your current filters.</p>
+      <p class="empty-suggestions-label">Try a verified concept</p>
+      <div class="empty-suggestions">
+{chr(10).join(suggestion_btns)}
+      </div>
+      <button id="empty-clear-filters" class="empty-reset-btn" type="button">Clear Filters</button>
     </section>
 
     <footer class="hub-footer">
@@ -404,6 +857,7 @@ def build_hub_index(topics: list[dict]) -> None:
     </footer>
   </main>
 
+  <script id="hub-chapter-index" type="application/json">{chapter_index_json}</script>
   <script>
     const root = document.documentElement;
     const tbtn = document.getElementById("hub-theme-toggle");
@@ -418,41 +872,175 @@ def build_hub_index(topics: list[dict]) -> None:
       syncBtn();
     }});
 
+    const chapterIndexEl = document.getElementById("hub-chapter-index");
+    const chapterIndex = chapterIndexEl ? JSON.parse(chapterIndexEl.textContent) : {{}};
     const search = document.getElementById("hub-search");
+    const clearSearchBtn = document.getElementById("hub-search-clear");
+    const clearFiltersBtn = document.getElementById("hub-clear-filters");
+    const emptyClearBtn = document.getElementById("empty-clear-filters");
+    const resultsStatus = document.getElementById("hub-results-status");
+    const topicGrid = document.getElementById("topic-grid");
+    const emptyState = document.getElementById("empty-state");
+    const emptyMessage = document.getElementById("empty-state-message");
     const cards = Array.from(document.querySelectorAll(".topic-card"));
     const buttons = Array.from(document.querySelectorAll(".cat-btn"));
+    const suggestionButtons = Array.from(document.querySelectorAll(".suggestion-btn"));
+    const totalTopics = cards.length;
+    const MAX_CHAPTER_MATCHES = 3;
     let activeCat = "all";
 
+    cards.forEach((c) => {{
+      const chapters = chapterIndex[c.dataset.slug] || [];
+      const chapterTerms = chapters.map((ch) => `${{ch[2]}} ${{ch[3] || ""}}`).join(" ").toLowerCase();
+      c.dataset.search = `${{c.dataset.search || ""}} ${{chapterTerms}}`.trim();
+    }});
+
+    const syncCategoryButtons = () => {{
+      buttons.forEach((btn) => {{
+        const active = btn.dataset.cat === activeCat;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }});
+    }};
+
+    const renderChapterMatches = (card, queryLower) => {{
+      const box = card.querySelector(".card-matches");
+      if (!box) return;
+      box.textContent = "";
+      if (!queryLower) {{
+        box.hidden = true;
+        return;
+      }}
+      const slug = card.dataset.slug;
+      const chapters = chapterIndex[slug] || [];
+      const matches = chapters.filter((ch) => {{
+        const hay = `${{ch[2]}} ${{ch[3] || ""}} ch ${{ch[1]}}`.toLowerCase();
+        return hay.includes(queryLower);
+      }});
+      if (matches.length === 0) {{
+        box.hidden = true;
+        return;
+      }}
+
+      const label = document.createElement("p");
+      label.className = "card-matches-label";
+      label.textContent = "Matching Chapters";
+      box.appendChild(label);
+
+      const list = document.createElement("div");
+      list.className = "card-matches-list";
+      matches.slice(0, MAX_CHAPTER_MATCHES).forEach((ch) => {{
+        const link = document.createElement("a");
+        link.className = "chapter-match-link";
+        link.href = `topics/${{slug}}/index.html#${{ch[0]}}`;
+        link.textContent = `Ch ${{ch[1]}} · ${{ch[2]}} →`;
+        list.appendChild(link);
+      }});
+      box.appendChild(list);
+
+      if (matches.length > MAX_CHAPTER_MATCHES) {{
+        const more = document.createElement("p");
+        more.className = "card-matches-more";
+        more.textContent = `+${{matches.length - MAX_CHAPTER_MATCHES}} more`;
+        box.appendChild(more);
+      }}
+      box.hidden = false;
+    }};
+
     const applyFilter = () => {{
-      const q = search.value.trim().toLowerCase();
+      const rawQ = search.value.trim();
+      const q = rawQ.toLowerCase();
+      let visibleCount = 0;
+
       cards.forEach((c) => {{
         const matchCat = activeCat === "all" || c.dataset.cat === activeCat;
         const matchQ = !q || c.dataset.search.includes(q);
-        c.hidden = !(matchCat && matchQ);
+        const visible = matchCat && matchQ;
+        c.hidden = !visible;
+        if (visible) {{
+          visibleCount += 1;
+          renderChapterMatches(c, q);
+        }} else {{
+          renderChapterMatches(c, "");
+        }}
       }});
+
+      clearSearchBtn.hidden = search.value.length === 0;
+      clearFiltersBtn.hidden = !rawQ && activeCat === "all";
+
+      let statusText = `Showing ${{visibleCount}} of ${{totalTopics}} topics`;
+      if (rawQ) statusText += ` for "${{rawQ}}"`;
+      if (activeCat !== "all") statusText += ` in ${{activeCat}}`;
+      resultsStatus.textContent = statusText;
+
+      const isEmpty = visibleCount === 0;
+      topicGrid.hidden = isEmpty;
+      emptyState.hidden = !isEmpty;
+      if (isEmpty) {{
+        if (rawQ && activeCat !== "all") {{
+          emptyMessage.textContent = `No topics or chapters matched "${{rawQ}}" in ${{activeCat}}. Try another concept or reset your filters to view all ${{totalTopics}} guides.`;
+        }} else if (rawQ) {{
+          emptyMessage.textContent = `No topics or chapters matched "${{rawQ}}". Try one of the verified concepts below or clear filters to browse all ${{totalTopics}} guides.`;
+        }} else {{
+          emptyMessage.textContent = `No topics found in ${{activeCat}}. Reset your filters to browse all ${{totalTopics}} guides.`;
+        }}
+      }}
     }};
+
+    const resetFilters = () => {{
+      search.value = "";
+      activeCat = "all";
+      syncCategoryButtons();
+      applyFilter();
+      search.focus();
+    }};
+
     search.addEventListener("input", applyFilter);
+    clearSearchBtn.addEventListener("click", () => {{
+      search.value = "";
+      applyFilter();
+      search.focus();
+    }});
+    clearFiltersBtn.addEventListener("click", resetFilters);
+    emptyClearBtn.addEventListener("click", resetFilters);
+
     buttons.forEach((b) => {{
       b.addEventListener("click", () => {{
         activeCat = b.dataset.cat;
-        buttons.forEach((x) => x.classList.toggle("is-active", x === b));
+        syncCategoryButtons();
         applyFilter();
       }});
     }});
+
+    suggestionButtons.forEach((btn) => {{
+      btn.addEventListener("click", () => {{
+        search.value = btn.dataset.query || "";
+        activeCat = "all";
+        syncCategoryButtons();
+        applyFilter();
+        search.focus();
+      }});
+    }});
+
+    applyFilter();
   </script>
 </body>
 </html>
 """
     (ROOT / "index.html").write_text(page, encoding="utf-8")
+    return chapter_index
 
 
 def main() -> None:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     topics = data["topics"]
-    build_hub_index(topics)
+    chapter_index = build_hub_index(topics)
+    total_indexed = sum(len(v) for v in chapter_index.values())
     for t in topics:
         inject_topic_nav(t, topics)
-    print(f"Built root index.html and injected switcher navbars across {len(topics)} topics.")
+    print(
+        f"Built root index.html ({total_indexed} indexed chapters) and injected switcher navbars across {len(topics)} topics."
+    )
 
 
 if __name__ == "__main__":

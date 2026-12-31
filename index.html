@@ -20,20 +20,26 @@
     :root {
       --bg: #f8fafc;
       --surface: #ffffff;
+      --surface-inset: #f2f4f7;
       --text: #0f172a;
       --muted: #475569;
       --border: rgba(15, 23, 42, 0.12);
+      --border-subtle: rgba(15, 23, 42, 0.08);
       --accent: #2563eb;
+      --accent-fg: #ffffff;
       --accent-soft: rgba(37, 99, 235, 0.1);
       --shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
     }
     :root[data-theme="dark"] {
       --bg: #0b1120;
       --surface: #111827;
+      --surface-inset: rgba(148, 163, 184, 0.08);
       --text: #f8fafc;
       --muted: #94a3b8;
       --border: rgba(148, 163, 184, 0.18);
+      --border-subtle: rgba(148, 163, 184, 0.12);
       --accent: #60a5fa;
+      --accent-fg: #0b1120;
       --accent-soft: rgba(96, 165, 250, 0.14);
       --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
     }
@@ -41,10 +47,13 @@
       :root:not([data-theme="light"]) {
         --bg: #0b1120;
         --surface: #111827;
+        --surface-inset: rgba(148, 163, 184, 0.08);
         --text: #f8fafc;
         --muted: #94a3b8;
         --border: rgba(148, 163, 184, 0.18);
+        --border-subtle: rgba(148, 163, 184, 0.12);
         --accent: #60a5fa;
+        --accent-fg: #0b1120;
         --accent-soft: rgba(96, 165, 250, 0.14);
         --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
       }
@@ -56,6 +65,10 @@
       color: var(--text);
       font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       line-height: 1.5;
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
     .wrap {
       max-width: 1240px;
@@ -127,18 +140,65 @@
       gap: 12px;
       flex-wrap: wrap;
       align-items: center;
-      margin-bottom: 24px;
+      margin-bottom: 14px;
     }
-    .search-input {
+    .search-wrap {
+      position: relative;
       flex: 1;
       min-width: 240px;
-      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+    }
+    .search-icon {
+      position: absolute;
+      left: 13px;
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      padding: 10px 36px 10px 38px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
+      font-family: inherit;
       font-size: 14px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      outline: none;
+    }
+    .search-input::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .search-clear-btn {
+      position: absolute;
+      right: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .search-clear-btn:hover {
+      background: var(--surface-inset);
+      color: var(--text);
+    }
+    .search-clear-btn[hidden] { display: none; }
     .cat-filters {
       display: flex;
       gap: 6px;
@@ -150,21 +210,61 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--muted);
+      font-family: "IBM Plex Mono", monospace;
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .cat-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
     }
     .cat-btn.is-active {
       background: var(--accent);
-      color: #fff;
+      color: var(--accent-fg);
       border-color: var(--accent);
+      font-weight: 600;
     }
+    .results-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 0 12px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .results-status {
+      margin: 0;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .clear-filters-btn {
+      padding: 2px 4px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--accent);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .clear-filters-btn:hover {
+      text-decoration: underline;
+    }
+    .clear-filters-btn[hidden] { display: none; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
       gap: 16px;
     }
+    .grid[hidden] { display: none; }
     .topic-card {
+      position: relative;
       display: flex;
       flex-direction: column;
       padding: 20px;
@@ -172,13 +272,16 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: inherit;
-      text-decoration: none;
       box-shadow: var(--shadow);
-      transition: transform 140ms ease, border-color 140ms ease;
+      transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
     }
     .topic-card:hover {
       transform: translateY(-2px);
       border-color: var(--accent);
+    }
+    .topic-card:has(.card-primary-link:focus-visible) {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
     .topic-card[hidden] { display: none; }
     .card-top {
@@ -209,11 +312,70 @@
       font-size: 20px;
       line-height: 1.2;
     }
+    .card-primary-link {
+      color: inherit;
+      text-decoration: none;
+    }
+    .card-primary-link::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      border-radius: inherit;
+    }
+    .card-primary-link:focus-visible {
+      outline: none;
+    }
     .card-desc {
       margin: 0 0 16px;
       color: var(--muted);
       font-size: 13.5px;
       flex: 1;
+    }
+    .card-matches {
+      position: relative;
+      z-index: 2;
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-inset);
+    }
+    .card-matches[hidden] { display: none; }
+    .card-matches-label {
+      margin: 0 0 8px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .card-matches-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .chapter-match-link {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--accent);
+      text-decoration: none;
+      border-radius: 4px;
+    }
+    .chapter-match-link:hover {
+      text-decoration: underline;
+    }
+    .card-matches-more {
+      margin: 8px 0 0;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      color: var(--muted);
     }
     .card-meta {
       display: flex;
@@ -229,6 +391,74 @@
       margin-left: auto;
       color: var(--accent);
       font-weight: 600;
+    }
+    .empty-state {
+      padding: 40px 24px;
+      border-radius: 14px;
+      border: 1px dashed var(--border);
+      background: var(--surface);
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .empty-state[hidden] { display: none; }
+    .empty-state h2 {
+      margin: 0 0 8px;
+      font-family: "Bricolage Grotesque", sans-serif;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+    .empty-state-message {
+      margin: 0 auto 20px;
+      max-width: 56ch;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .empty-suggestions-label {
+      margin: 0 0 10px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .empty-suggestions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .suggestion-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-inset);
+      color: var(--accent);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .suggestion-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .empty-reset-btn {
+      padding: 9px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 120ms ease;
+    }
+    .empty-reset-btn:hover {
+      opacity: 0.92;
     }
     .hub-footer {
       margin-top: 40px;
@@ -282,157 +512,192 @@
     </section>
 
     <section class="controls" aria-label="Filter topics">
-      <input id="hub-search" class="search-input" type="search" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, ARIMA)..." autocomplete="off">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
+          <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        </svg>
+        <input id="hub-search" class="search-input" type="search" aria-label="Search topics and chapters" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, Dickey-Fuller)..." autocomplete="off">
+        <button id="hub-search-clear" class="search-clear-btn" type="button" aria-label="Clear search" hidden>&times;</button>
+      </div>
       <div class="cat-filters" role="group" aria-label="Category filter">
-      <button class="cat-btn is-active" data-cat="all" type="button">All Topics</button>
-      <button class="cat-btn" data-cat="Core Systems" type="button">Core Systems</button>
-      <button class="cat-btn" data-cat="Runtimes &amp; Storage" type="button">Runtimes &amp; Storage</button>
-      <button class="cat-btn" data-cat="Architecture" type="button">Architecture</button>
-      <button class="cat-btn" data-cat="Quantitative" type="button">Quantitative</button>
+      <button class="cat-btn is-active" data-cat="all" type="button" aria-pressed="true">All Topics</button>
+      <button class="cat-btn" data-cat="Core Systems" type="button" aria-pressed="false">Core Systems</button>
+      <button class="cat-btn" data-cat="Runtimes &amp; Storage" type="button" aria-pressed="false">Runtimes &amp; Storage</button>
+      <button class="cat-btn" data-cat="Architecture" type="button" aria-pressed="false">Architecture</button>
+      <button class="cat-btn" data-cat="Quantitative" type="button" aria-pressed="false">Quantitative</button>
       </div>
     </section>
 
+    <div class="results-bar">
+      <p id="hub-results-status" class="results-status" role="status" aria-live="polite" aria-atomic="true">Showing 10 of 10 topics</p>
+      <button id="hub-clear-filters" class="clear-filters-btn" type="button" hidden>Clear filters</button>
+    </div>
+
     <section class="grid" id="topic-grid">
-    <a class="topic-card" href="topics/computer-architecture/index.html" data-cat="Core Systems" data-search="computer arch computer architecture &amp; microarchitecture, cycle by cycle an interactive, visual field guide to cpu microarchitecture, pipelining, and cache hierarchies: from risc hazard forwarding and branch prediction to mesi coherence, numa interconnects, and spectre transient execution. core systems">
+    <article class="topic-card" data-slug="computer-architecture" data-cat="Core Systems" data-search="computer arch computer architecture &amp; microarchitecture, cycle by cycle an interactive, visual field guide to cpu microarchitecture, pipelining, and cache hierarchies: from risc hazard forwarding and branch prediction to mesi coherence, numa interconnects, and spectre transient execution. core systems">
       <div class="card-top">
         <span class="card-cat">Core Systems</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Computer Architecture &amp; Microarchitecture, Cycle by Cycle</h2>
+      <h2><a class="card-primary-link" href="topics/computer-architecture/index.html">Computer Architecture &amp; Microarchitecture, Cycle by Cycle</a></h2>
       <p class="card-desc">An interactive, visual field guide to CPU microarchitecture, pipelining, and cache hierarchies: from RISC hazard forwarding and branch prediction to MESI coherence, NUMA interconnects, and Spectre transient execution.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>15 chapters</span>
         <span>&middot;</span>
         <span>16 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/os-fundamentals/index.html" data-cat="Core Systems" data-search="os fundamentals operating systems, cycle by cycle an interactive, technical field guide to operating systems: dual-mode execution, context switches, scheduling, page tables, tlbs, concurrency, locks, semaphores, crash consistency, and modern systems from ebpf to io_uring. core systems">
+    </article>
+    <article class="topic-card" data-slug="os-fundamentals" data-cat="Core Systems" data-search="os fundamentals operating systems, cycle by cycle an interactive, technical field guide to operating systems: dual-mode execution, context switches, scheduling, page tables, tlbs, concurrency, locks, semaphores, crash consistency, and modern systems from ebpf to io_uring. core systems">
       <div class="card-top">
         <span class="card-cat">Core Systems</span>
         <span class="card-ver">V2</span>
       </div>
-      <h2>Operating Systems, Cycle by Cycle</h2>
+      <h2><a class="card-primary-link" href="topics/os-fundamentals/index.html">Operating Systems, Cycle by Cycle</a></h2>
       <p class="card-desc">An interactive, technical field guide to operating systems: dual-mode execution, context switches, scheduling, page tables, TLBs, concurrency, locks, semaphores, crash consistency, and modern systems from eBPF to io_uring.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>29 chapters</span>
         <span>&middot;</span>
         <span>28 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/systems-performance/index.html" data-cat="Core Systems" data-search="systems perf systems performance &amp; linux kernel internals, flame by flame an interactive, visual field guide to linux kernel internals and systems performance engineering: from cfs cpu scheduling, tlb shootdowns, and page cache writeback to io_uring, ebpf, and flame graphs. core systems">
+    </article>
+    <article class="topic-card" data-slug="systems-performance" data-cat="Core Systems" data-search="systems perf systems performance &amp; linux kernel internals, flame by flame an interactive, visual field guide to linux kernel internals and systems performance engineering: from cfs cpu scheduling, tlb shootdowns, and page cache writeback to io_uring, ebpf, and flame graphs. core systems">
       <div class="card-top">
         <span class="card-cat">Core Systems</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Systems Performance &amp; Linux Kernel Internals, Flame by Flame</h2>
+      <h2><a class="card-primary-link" href="topics/systems-performance/index.html">Systems Performance &amp; Linux Kernel Internals, Flame by Flame</a></h2>
       <p class="card-desc">An interactive, visual field guide to Linux kernel internals and systems performance engineering: from CFS CPU scheduling, TLB shootdowns, and page cache writeback to io_uring, eBPF, and Flame Graphs.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>15 chapters</span>
         <span>&middot;</span>
         <span>16 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/networks-fundamentals/index.html" data-cat="Core Systems" data-search="networks computer networks, packet by packet an interactive, visual field guide to computer networking fundamentals: from packets, dns, and http/3 quic to tcp congestion control, bgp routing, and ebpf xdp. core systems">
+    </article>
+    <article class="topic-card" data-slug="networks-fundamentals" data-cat="Core Systems" data-search="networks computer networks, packet by packet an interactive, visual field guide to computer networking fundamentals: from packets, dns, and http/3 quic to tcp congestion control, bgp routing, and ebpf xdp. core systems">
       <div class="card-top">
         <span class="card-cat">Core Systems</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Computer Networks, Packet by Packet</h2>
+      <h2><a class="card-primary-link" href="topics/networks-fundamentals/index.html">Computer Networks, Packet by Packet</a></h2>
       <p class="card-desc">An interactive, visual field guide to computer networking fundamentals: from packets, DNS, and HTTP/3 QUIC to TCP congestion control, BGP routing, and eBPF XDP.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>28 chapters</span>
         <span>&middot;</span>
         <span>28 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/garbage-collection/index.html" data-cat="Runtimes &amp; Storage" data-search="garbage collection garbage collection &amp; managed runtimes, heap by heap an interactive, visual field guide to garbage collection and runtime memory management: from tri-color marking, generational heaps, and card tables to g1gc regions, zgc colored pointers, and safepoints. runtimes &amp; storage">
+    </article>
+    <article class="topic-card" data-slug="garbage-collection" data-cat="Runtimes &amp; Storage" data-search="garbage collection garbage collection &amp; managed runtimes, heap by heap an interactive, visual field guide to garbage collection and runtime memory management: from tri-color marking, generational heaps, and card tables to g1gc regions, zgc colored pointers, and safepoints. runtimes &amp; storage">
       <div class="card-top">
         <span class="card-cat">Runtimes &amp; Storage</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Garbage Collection &amp; Managed Runtimes, Heap by Heap</h2>
+      <h2><a class="card-primary-link" href="topics/garbage-collection/index.html">Garbage Collection &amp; Managed Runtimes, Heap by Heap</a></h2>
       <p class="card-desc">An interactive, visual field guide to garbage collection and runtime memory management: from Tri-Color marking, generational heaps, and Card Tables to G1GC regions, ZGC colored pointers, and safepoints.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>14 chapters</span>
         <span>&middot;</span>
         <span>15 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/storage-engines/index.html" data-cat="Runtimes &amp; Storage" data-search="storage engines storage engines &amp; database internals, block by block an interactive, visual field guide to storage engines and database internals: from nand flash, slotted pages, and b+ trees to lsm compaction, buffer pools, aries recovery, and mvcc. runtimes &amp; storage">
+    </article>
+    <article class="topic-card" data-slug="storage-engines" data-cat="Runtimes &amp; Storage" data-search="storage engines storage engines &amp; database internals, block by block an interactive, visual field guide to storage engines and database internals: from nand flash, slotted pages, and b+ trees to lsm compaction, buffer pools, aries recovery, and mvcc. runtimes &amp; storage">
       <div class="card-top">
         <span class="card-cat">Runtimes &amp; Storage</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Storage Engines &amp; Database Internals, Block by Block</h2>
+      <h2><a class="card-primary-link" href="topics/storage-engines/index.html">Storage Engines &amp; Database Internals, Block by Block</a></h2>
       <p class="card-desc">An interactive, visual field guide to storage engines and database internals: from NAND flash, slotted pages, and B+ trees to LSM compaction, buffer pools, ARIES recovery, and MVCC.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>15 chapters</span>
         <span>&middot;</span>
         <span>16 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/erasure-coding/index.html" data-cat="Runtimes &amp; Storage" data-search="erasure coding erasure coding &amp; storage math, bit by bit an interactive, visual field guide to storage mathematics, erasure coding, and data compression: from galois fields and reed-solomon matrices to hdfs 3.0 striped cells, locally repairable codes (lrc), and lz77. runtimes &amp; storage">
+    </article>
+    <article class="topic-card" data-slug="erasure-coding" data-cat="Runtimes &amp; Storage" data-search="erasure coding erasure coding &amp; storage math, bit by bit an interactive, visual field guide to storage mathematics, erasure coding, and data compression: from galois fields and reed-solomon matrices to hdfs 3.0 striped cells, locally repairable codes (lrc), and lz77. runtimes &amp; storage">
       <div class="card-top">
         <span class="card-cat">Runtimes &amp; Storage</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Erasure Coding &amp; Storage Math, Bit by Bit</h2>
+      <h2><a class="card-primary-link" href="topics/erasure-coding/index.html">Erasure Coding &amp; Storage Math, Bit by Bit</a></h2>
       <p class="card-desc">An interactive, visual field guide to storage mathematics, erasure coding, and data compression: from Galois Fields and Reed-Solomon matrices to HDFS 3.0 striped cells, Locally Repairable Codes (LRC), and LZ77.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>15 chapters</span>
         <span>&middot;</span>
         <span>16 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/distributed-systems/index.html" data-cat="Architecture" data-search="distributed systems distributed systems, node by node an interactive, visual field guide to distributed systems fundamentals: from physical clock drift, lamport timestamps, and vector clocks to raft, multi-paxos, pbft byzantine fault tolerance, and google spanner truetime. architecture">
+    </article>
+    <article class="topic-card" data-slug="distributed-systems" data-cat="Architecture" data-search="distributed systems distributed systems, node by node an interactive, visual field guide to distributed systems fundamentals: from physical clock drift, lamport timestamps, and vector clocks to raft, multi-paxos, pbft byzantine fault tolerance, and google spanner truetime. architecture">
       <div class="card-top">
         <span class="card-cat">Architecture</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>Distributed Systems, Node by Node</h2>
+      <h2><a class="card-primary-link" href="topics/distributed-systems/index.html">Distributed Systems, Node by Node</a></h2>
       <p class="card-desc">An interactive, visual field guide to distributed systems fundamentals: from physical clock drift, Lamport timestamps, and Vector Clocks to Raft, Multi-Paxos, PBFT Byzantine fault tolerance, and Google Spanner TrueTime.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>16 chapters</span>
         <span>&middot;</span>
         <span>17 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/system-design/index.html" data-cat="Architecture" data-search="system design system design, component by component an interactive, visual field guide to system design fundamentals: from low-level design (solid, lru, lock-free cas) and distributed infrastructure (load balancing, consistent hashing, rate limiting) to raft consensus, kafka, and hyperscale case studies. architecture">
+    </article>
+    <article class="topic-card" data-slug="system-design" data-cat="Architecture" data-search="system design system design, component by component an interactive, visual field guide to system design fundamentals: from low-level design (solid, lru, lock-free cas) and distributed infrastructure (load balancing, consistent hashing, rate limiting) to raft consensus, kafka, and hyperscale case studies. architecture">
       <div class="card-top">
         <span class="card-cat">Architecture</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>System Design, Component by Component</h2>
+      <h2><a class="card-primary-link" href="topics/system-design/index.html">System Design, Component by Component</a></h2>
       <p class="card-desc">An interactive, visual field guide to system design fundamentals: from Low-Level Design (SOLID, LRU, Lock-Free CAS) and Distributed Infrastructure (Load Balancing, Consistent Hashing, Rate Limiting) to Raft Consensus, Kafka, and hyperscale case studies.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>28 chapters</span>
         <span>&middot;</span>
         <span>29 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
-    <a class="topic-card" href="topics/cfa-l2-quants/index.html" data-cat="Quantitative" data-search="cfa l2 quants cfa level ii: quantitative methods, model by model an interactive, visual field guide to the official cfa level ii quantitative methods curriculum: multiple regression, anova, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and big data financial pipelines. quantitative">
+    </article>
+    <article class="topic-card" data-slug="cfa-l2-quants" data-cat="Quantitative" data-search="cfa l2 quants cfa level ii: quantitative methods, model by model an interactive, visual field guide to the official cfa level ii quantitative methods curriculum: multiple regression, anova, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and big data financial pipelines. quantitative">
       <div class="card-top">
         <span class="card-cat">Quantitative</span>
         <span class="card-ver">V1</span>
       </div>
-      <h2>CFA Level II: Quantitative Methods, Model by Model</h2>
+      <h2><a class="card-primary-link" href="topics/cfa-l2-quants/index.html">CFA Level II: Quantitative Methods, Model by Model</a></h2>
       <p class="card-desc">An interactive, visual field guide to the official CFA Level II Quantitative Methods curriculum: multiple regression, ANOVA, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and Big Data financial pipelines.</p>
+      <div class="card-matches" hidden></div>
       <div class="card-meta">
         <span>22 chapters</span>
         <span>&middot;</span>
         <span>23 interactive figures</span>
         <span class="card-arrow" aria-hidden="true">Open &rarr;</span>
       </div>
-    </a>
+    </article>
+    </section>
+
+    <section id="empty-state" class="empty-state" aria-labelledby="empty-state-title" hidden>
+      <h2 id="empty-state-title">No matching topics or chapters</h2>
+      <p id="empty-state-message" class="empty-state-message">No guides matched your current filters.</p>
+      <p class="empty-suggestions-label">Try a verified concept</p>
+      <div class="empty-suggestions">
+        <button class="suggestion-btn" type="button" data-query="Dickey-Fuller">Dickey-Fuller</button>
+        <button class="suggestion-btn" type="button" data-query="Raft">Raft</button>
+        <button class="suggestion-btn" type="button" data-query="TLB">TLB</button>
+        <button class="suggestion-btn" type="button" data-query="Bloom">Bloom</button>
+      </div>
+      <button id="empty-clear-filters" class="empty-reset-btn" type="button">Clear Filters</button>
     </section>
 
     <footer class="hub-footer">
@@ -441,6 +706,7 @@
     </footer>
   </main>
 
+  <script id="hub-chapter-index" type="application/json">{"computer-architecture":[["pipeline-hazards","1","Classic 5-Stage RISC Pipeline & Data Forwarding","Hazards"],["branch-prediction","2","Dynamic Branch Prediction: 2-Bit Saturating Counters & BTB"],["tomasulo-ooo","3","Out-of-Order Execution: Tomasulo's Algorithm & Reorder Buffer (ROB)","OoO"],["simd-vectors","4","SIMD Vector Execution: AVX-512 & Vector Masking","Vectorization Vectors Masks"],["cache-geometry","5","Cache Geometry: Tag / Index / Offset & The 3 C's of Cache Misses"],["mesi-protocol","6","The MESI Cache Coherence Protocol (M, E, S, I)"],["false-sharing","7","Multithreading Concurrency Hazard: False Sharing & Line Thrashing","Bouncing"],["memory-ordering","8","Memory Ordering Models: x86 TSO Store Buffers & Memory Barriers","Consistency Fences"],["dram-timings","9","DRAM Physics: Channels, Ranks, Banks, Rows & CAS Latency","Latencies"],["numa-topology","10","Non-Uniform Memory Access (NUMA): Socket Interconnect Latency Cliffs","Interconnects"],["roofline-model","11","The Roofline Model: Arithmetic Intensity & The Memory Wall","Performance Modeling Ceilings"],["hardware-prefetch","12","Hardware Prefetching: Stream & Stride Detectors","Prefetchers"],["spectre-security","13","Hardware Security: Spectre Variant 1 & Transient Side-Channels","Execution"],["mmu-hugepages","14","Hardware MMU & HugePages: 4KB vs. 2MB / 1GB TLB Reach"],["dvfs-power","15","Energy-Efficient Computing: DVFS Dynamic Scaling & C-States","Power Architecture"]],"os-fundamentals":[["dual-mode","1","The Dual-Mode Illusion"],["processes","2","The Process & The PCB"],["scheduling","3","CPU Scheduling: Classic Policies"],["mlfq-cfs","4","Advanced Scheduling: MLFQ & CFS"],["threads","5","Threads & Context Switches"],["interrupts","6","Interrupts, Traps & Signals"],["numa","7","Multi-Core & NUMA"],["address-space","8","Address Space & Relocation"],["paging","9","Paging & Page Tables"],["tlb","10","The TLB Translation Cache"],["multilevel","11","Multi-Level Page Tables"],["replacement","12","Page Replacement Policies","LRU"],["swapping","13","Swapping & Thrashing"],["cow","14","COW, mmap & Zero-Copy"],["races","15","Race Conditions & Mutexes"],["spinlocks","16","Hardware Primitives & Spinlocks","CAS"],["condvars","17","Condition Variables & Futex"],["semaphores","18","Dijkstra's Semaphores"],["deadlock","19","Deadlock & The Coffman Conditions","Rules"],["lockfree","20","Lock-Free & Concurrency Frontiers","RCU"],["io-dma","21","Hardware I/O & DMA"],["storage","22","Storage Media: Disks, Flash SSDs & NVMe"],["inodes","23","File System Architecture: Inodes & Directories","Systems"],["journaling","24","Crash Consistency & Journaling","WAL"],["iouring","25","epoll, Event Loops & io_uring"],["containers","26","Linux Isolation: Namespaces & cgroups"],["ebpf","27","In-Kernel Bytecode: eBPF"],["landscape","28","The 2026 Systems Architecture Landscape"],["glossary","29","Glossary & Systems Numbers"]],"systems-performance":[["cfs-scheduler","1","Completely Fair Scheduler (CFS) & vruntime Red-Black Tree","Math"],["context-switch","2","Context Switching Latency, Runqueues & CPU Affinity","Overhead"],["perf-counters","3","Hardware Performance Counters (PMU) & Topdown Analysis","Profiling"],["cfs-throttling","4","Linux CPU Throttling: CFS Bandwidth Control & cgroups v2"],["tlb-shootdown","5","Page Tables, Translation Lookaside Buffer & TLB Shootdowns","Virtual Memory"],["page-fault","6","The Page Fault Pipeline: Minor vs. Major Faults & RSS"],["page-cache","7","Linux Page Cache Dynamics & Dirty Memory Writeback"],["slab-allocator","8","SLUB Allocator & Kernel Object Caching","Memory Freelist"],["block-io","9","The Linux Block I/O Layer & Multi-Queue (blk-mq) Architecture"],["io-uring","10","Modern High-Throughput Linux I/O: io_uring Ring Buffers","Async SQ/CQ Rings"],["ebpf-latency","11","Disk Latency Profiles & eBPF biolatency Histograms"],["network-napi","12","Linux Network RX Path: Ring Buffers, NAPI Polling & SoftIRQs","RX/TX NIC DMA"],["sk-buff","13","Socket Buffers (sk_buff) & TCP Buffer Autotuning"],["ebpf-engine","14","eBPF Architecture: Verifier, JIT Compiler & Kernel Maps","Programmability"],["flame-graphs","15","Profiling with Flame Graphs: On-CPU vs. Off-CPU Analysis","Visualization"]],"networks-fundamentals":[["layering","1","Protocol Layering & Encapsulation"],["dns","2","DNS: The Internet's Distributed Phonebook","Hierarchy"],["http3-quic","3","HTTP Evolution: HTTP/1.1 to HTTP/3 (QUIC)"],["tls","4","TLS 1.3: Cryptographic Handshake & 0-RTT"],["sockets","5","Sockets & Transport Demultiplexing","Demux"],["udp-vs-tcp","6","UDP vs. TCP: The Fundamental Trade-off"],["sliding-window","7","Reliable Data Transfer (rdt) & Sliding Window"],["tcp-fsm","8","TCP Connection Lifecycle: The 3-Way Handshake"],["flow-control","9","TCP Flow Control: The Receive Window (rwnd)"],["rtt-rto","10","RTT Estimation & Retransmission Timeout (RTO)"],["congestion-control","11","TCP Congestion Control: Reno & Cubic"],["bufferbloat-bbr","12","Bufferbloat & Google BBR"],["syn-cookies","13","SYN Flood Attacks & SYN Cookies","Floods"],["cidr","14","IPv4 Addressing, Subnetting & CIDR"],["nat","15","Network Address Translation (NAT)","Port Forwarding"],["ipv6","16","IPv6: The Next-Generation Internet","SLAAC"],["router-crossbar","17","Inside a Router: Data Plane & Switching Fabrics"],["radix-lpm","18","Longest Prefix Match (LPM) & Radix Trees"],["dijkstra-ospf","19","Intra-Domain Routing: OSPF & Dijkstra's Algorithm"],["distance-vector","20","Distance-Vector Routing: Bellman-Ford & RIP"],["bgp","21","Inter-Domain Routing: BGP (Border Gateway Protocol)","Internet"],["arp","22","The Link Layer: Framing, MAC Addresses & ARP"],["stp","23","Ethernet Switching & The Spanning Tree Protocol (STP)"],["wifi-csma","24","Wireless Networking: Wi-Fi & CSMA/CA"],["crc","25","Error Detection & Correction: CRC-32"],["ebpf-xdp","26","High-Performance Packet Processing: eBPF XDP","Line Rate"],["openflow-sdn","27","Software-Defined Networking (SDN) & OpenFlow"],["network-latency","28","Network Latency Numbers Every Engineer Must Know"]],"garbage-collection":[["ref-counting","1","Reference Counting vs. Tracing: Cyclic Reference Leakage","Cycle Cycles"],["tri-color","2","Tri-Color Marking Invariants: White, Grey & Black","Proofs"],["barriers","3","JIT Barrier Dynamics: Post-Write Card Marking vs. Load Barriers","Compiler Read"],["mark-compact","4","Mark-Sweep vs. Mark-Compact: Sliding Compaction","Math"],["generational-heap","5","The Weak Generational Hypothesis: Eden, Survivor & Tenuring","GC"],["card-tables","6","Card Tables & Remembered Sets (RSet): Cross-Generational References","Pointers"],["tlab","7","Thread-Local Allocation Buffers (TLAB) & Bump-the-Pointer","Speed"],["cms-failure","8","CMS Autopsy: Floating Garbage & Concurrent Mode Failure"],["g1-regions","9","G1GC Region Architecture: Eden, Survivor, Old & Humongous"],["g1-evacuation","10","G1GC Mixed Evacuation Set & Pause Time Modeling"],["zgc-pointers","11","ZGC Colored Pointers & Multi-Mapping Address Space","Internals"],["zgc-barrier","12","ZGC Self-Healing Load Barriers & Concurrent Relocation"],["reference-types","13","Reference Strengths: Soft, Weak, Phantom References & Cleaners","Refs"],["safepoints","14","JVM Safepoint Mechanics & Time-To-Safepoint (TTSP) Stalls","Latency"]],"storage-engines":[["media-flash","1","Physical Storage Media: Flash SSDs, Blocks & Pages","Physics NAND"],["slotted-page","2","Slotted Page Architecture & Variable-Length Tuples","Format"],["row-vs-columnar","3","Row-Oriented (NSM) vs. Columnar (PAX / Parquet) Storage","Access Patterns"],["bitcask","4","Log-Structured Append-Only Storage: The Bitcask Model","Logs"],["bplus-trees","5","B+ Trees in Depth: Fanout, Balancing & Page Splits","Core"],["latch-crabbing","6","B-Tree Concurrency: Latch Crabbing & Optimistic Coupling"],["lsm-trees","7","Log-Structured Merge-Trees: MemTable to SSTable","LSM Architecture LSM-Trees"],["compaction","8","Compaction Strategies: Size-Tiered vs. Leveled","LSM"],["buffer-pool","9","Buffer Pool Management & Frame Tables","Memory"],["eviction-policies","10","Page Eviction Policies: LRU-K & 2Q","Cache"],["direct-io","11","Direct I/O (O_DIRECT) vs. Linux Page Cache & fsync","OS Kernel Bypass"],["steal-force","12","Write-Ahead Logging & The STEAL / NO-FORCE Matrix","Durability WAL STEAL/NO-FORCE"],["aries-recovery","13","ARIES Crash Recovery: Analysis, Redo & Undo"],["two-phase-locking","14","Concurrency Control: Two-Phase Locking (2PL) & Strict 2PL"],["mvcc","15","Multi-Version Concurrency Control (MVCC) & Tuple Visibility"]],"erasure-coding":[["raid-parity","1","Simple Parity, Hamming Distance & RAID-5 / RAID-6 Dual Parity","Invariants XOR"],["galois-field","2","Abstract Algebra for Systems Engineers: Galois Fields GF(2^8)","Finite Math"],["gf-tables","3","Galois Field Log/Antilog Tables & Bitmatrix Arithmetic","Lookup GF"],["shannon-entropy","4","Information Entropy & Lossless Compression Lower Bounds","Theory Shannon"],["rs-vandermonde","5","Reed-Solomon Encoding: Vandermonde Distribution Matrix (k × m)","RS"],["cauchy-matrix","6","Cauchy Reed-Solomon Matrices & Eliminating Multiplications with XOR Bitmatrices"],["matrix-inversion","7","Erasure Decoding: Inverting the Surviving Submatrix (A^-1 · D')","Inversion"],["systematic-coding","8","Systematic vs. Non-Systematic Codes & Direct Zero-Copy Data Passing","IO"],["hdfs-striping","9","HDFS Erasure Coding: Striping Cell Size (1MB) vs. Block Level EC","3.0 Striped Cells"],["degraded-read","10","The Degraded Read Problem & Single-Disk Repair Network Penalty","Amplification"],["lrc-codes","11","Locally Repairable Codes (LRC): Microsoft Azure & HDFS","Architecture"],["hitchhiker-codes","12","Hitchhiker / Piggybacking Codes: Sub-Chunk I/O Savings in HDFS"],["lz77-sliding","13","LZ77 Sliding Window & Token Streams (Snappy / LZ4 Foundation)","Dictionary Compression"],["huffman","14","Huffman Coding: Prefix-Free Binary Trees & Variable-Length Streams","Entropy"],["crc32-hardware","15","Hardware-Accelerated Data Integrity: CRC32-C (Castagnoli)","Verification"]],"distributed-systems":[["truetime","1","Physical Clocks, Skew & Google TrueTime"],["lamport","2","Logical Clocks & Lamport Timestamps"],["vector-clocks","3","Vector Clocks & Causal Consistency","Causality"],["chandy-lamport","4","Global State & Chandy-Lamport Snapshots"],["phi-accrual","5","Unreliable Failure Detectors & Φ-Accrual"],["swim","6","Gossip Protocols & The SWIM Membership Mesh"],["ricart-agrawala","7","Distributed Mutual Exclusion: Ricart-Agrawala"],["elections","8","Leader Election Algorithms: Bully vs. Ring","Elections"],["flp","9","The Consensus Hierarchy & FLP Impossibility","Results"],["paxos","10","Classical Paxos: Multi-Paxos & HDFS QJM","Foundations"],["raft","11","The Raft Protocol: Log Matching & Safety","Depth"],["pbft","12","Byzantine Fault Tolerance: The PBFT Protocol","Faults"],["primary-backup","13","Replication Models: Synchronous vs. Asynchronous","Data Primary-Backup"],["read-repair","14","Quorums, Read Repair & Hinted Handoff","Anti-Entropy"],["atomic-commit","15","Distributed Commit: 2PC vs. Skeen's 3PC","Transactions Atomic"],["spanner","16","Modern Distributed Storage: Google Spanner & TrueTime","External Consistency Commit-Wait"]],"system-design":[["solid","1","SOLID Principles & Object-Oriented Modeling","Clean Architecture"],["patterns","2","Design Patterns in Action: Strategy, Observer & Pub-Sub","GoF"],["lru-cache","3","In-Memory Cache Design: LRU & LFU Mechanics","Data Structures"],["concurrency-cas","4","Concurrency Primitives: Mutex vs. Lock-Free CAS","Low-Level Atomics"],["thread-pools","5","Thread Pools & Work-Stealing Schedulers","Scheduling"],["state-machines","6","Finite State Machines & The State Pattern","Modeling FSMs"],["storage-engines","7","Storage Engines: B+ Tree vs. LSM-Tree"],["load-balancing","8","Load Balancing Algorithms & Health Probing","Traffic Routing"],["consistent-hashing","9","Consistent Hashing & Virtual Nodes","Data Partitioning"],["rate-limiting","10","Rate Limiting Algorithms: Token Bucket vs. Sliding Window","Traffic Shaping"],["caching-stampede","11","Distributed Caching & The Thundering Herd Problem","Strategies Cache Stampede Locks"],["snowflake-id","12","Distributed Unique ID Generation: Twitter Snowflake","Identifiers IDs"],["bloom-filters","13","Probabilistic Data Structures: Bloom Filters"],["pacelc","14","CAP & PACELC Theorems","Theoretical Limits"],["sharding","15","Database Sharding & Partitioning Strategies","Horizontal"],["quorum","16","Leaderless Replication & Dynamo-Style Quorums","Consistency"],["raft","17","Distributed Consensus: The Raft Protocol","Algorithms"],["transactions-saga","18","Distributed Transactions: 2PC vs. The Saga Pattern"],["kafka","19","Message Queues & Event Streaming: Kafka Internals","Logs"],["dist-lock","20","Distributed Locking & Fencing Tokens","Coordination Locks"],["crdt","21","Conflict-Free Replicated Data Types (CRDTs)","Eventual Consistency"],["tinyurl","22","Designing a URL Shortener (TinyURL)","System Blueprint"],["crawler","23","Designing a Distributed Web Crawler","System Blueprint"],["chat","24","Designing a Real-Time Chat & Notification System","Blueprint WS"],["video-streaming","25","Designing a Video Streaming Platform (YouTube / Netflix)","System Blueprint HLS"],["search-index","26","Designing an Inverted Index & Distributed Search Engine","System Blueprint"],["collab-editor","27","Designing a Real-Time Collaborative Document Editor","System Blueprint"],["observability","28","Designing Distributed Observability: Tracing & Metrics","System Blueprint"]],"cfa-l2-quants":[["ch-01","1","Multiple Linear Regression & Classic Assumptions"],["ch-02","2","Hypothesis Testing, t-Distribution & Confidence Intervals"],["ch-03","3","ANOVA Decomposition: SST, SSR, SSE & Adjusted R²","Mechanics"],["ch-04","4","Joint Hypothesis Testing & The F-Statistic","F-Test Significance"],["ch-05","5","Prediction Intervals vs. Confidence Intervals","Forecasting"],["ch-06","6","Heteroskedasticity: Breusch-Pagan & White Robust SE"],["ch-07","7","Serial Correlation: Durbin-Watson & Newey-West SE"],["ch-08","8","Multicollinearity: Variance Inflation Factor & Remedies","VIF"],["ch-09","9","Omitted Variable Bias & Functional Form Errors","Model Misspecification"],["ch-10","10","Qualitative Regressors: Dummy Variables & Shifts"],["ch-11","11","Binary Dependent Variables: Logit & Odds Ratios","Logistic Regression"],["ch-12","12","Influence Analysis: Leverage, Outliers & Cook's Distance"],["ch-13","13","Time-Series Trends & Covariance Stationarity"],["ch-14","14","Autoregressive AR(1) Models & Mean Reversion"],["ch-15","15","Random Walks, Unit Roots & Dickey-Fuller Testing"],["ch-16","16","Seasonality, Cointegration & ARCH Models"],["ch-17","17","Penalized Regression: Ridge (L2) vs. Lasso (L1)"],["ch-18","18","Decision Trees (CART) & Random Forests","Ensemble Learning"],["ch-19","19","Support Vector Machines (SVM) & k-Nearest Neighbors","Supervised Classifiers"],["ch-20","20","Unsupervised Learning: PCA & k-Means Clustering"],["ch-21","21","Cross-Validation, Confusion Matrix & ROC-AUC","Model Evaluation"],["ch-22","22","Big Data Financial Projects: Text Wrangling & NLP"]]}</script>
   <script>
     const root = document.documentElement;
     const tbtn = document.getElementById("hub-theme-toggle");
@@ -455,27 +721,157 @@
       syncBtn();
     });
 
+    const chapterIndexEl = document.getElementById("hub-chapter-index");
+    const chapterIndex = chapterIndexEl ? JSON.parse(chapterIndexEl.textContent) : {};
     const search = document.getElementById("hub-search");
+    const clearSearchBtn = document.getElementById("hub-search-clear");
+    const clearFiltersBtn = document.getElementById("hub-clear-filters");
+    const emptyClearBtn = document.getElementById("empty-clear-filters");
+    const resultsStatus = document.getElementById("hub-results-status");
+    const topicGrid = document.getElementById("topic-grid");
+    const emptyState = document.getElementById("empty-state");
+    const emptyMessage = document.getElementById("empty-state-message");
     const cards = Array.from(document.querySelectorAll(".topic-card"));
     const buttons = Array.from(document.querySelectorAll(".cat-btn"));
+    const suggestionButtons = Array.from(document.querySelectorAll(".suggestion-btn"));
+    const totalTopics = cards.length;
+    const MAX_CHAPTER_MATCHES = 3;
     let activeCat = "all";
 
+    cards.forEach((c) => {
+      const chapters = chapterIndex[c.dataset.slug] || [];
+      const chapterTerms = chapters.map((ch) => `${ch[2]} ${ch[3] || ""}`).join(" ").toLowerCase();
+      c.dataset.search = `${c.dataset.search || ""} ${chapterTerms}`.trim();
+    });
+
+    const syncCategoryButtons = () => {
+      buttons.forEach((btn) => {
+        const active = btn.dataset.cat === activeCat;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    };
+
+    const renderChapterMatches = (card, queryLower) => {
+      const box = card.querySelector(".card-matches");
+      if (!box) return;
+      box.textContent = "";
+      if (!queryLower) {
+        box.hidden = true;
+        return;
+      }
+      const slug = card.dataset.slug;
+      const chapters = chapterIndex[slug] || [];
+      const matches = chapters.filter((ch) => {
+        const hay = `${ch[2]} ${ch[3] || ""} ch ${ch[1]}`.toLowerCase();
+        return hay.includes(queryLower);
+      });
+      if (matches.length === 0) {
+        box.hidden = true;
+        return;
+      }
+
+      const label = document.createElement("p");
+      label.className = "card-matches-label";
+      label.textContent = "Matching Chapters";
+      box.appendChild(label);
+
+      const list = document.createElement("div");
+      list.className = "card-matches-list";
+      matches.slice(0, MAX_CHAPTER_MATCHES).forEach((ch) => {
+        const link = document.createElement("a");
+        link.className = "chapter-match-link";
+        link.href = `topics/${slug}/index.html#${ch[0]}`;
+        link.textContent = `Ch ${ch[1]} · ${ch[2]} →`;
+        list.appendChild(link);
+      });
+      box.appendChild(list);
+
+      if (matches.length > MAX_CHAPTER_MATCHES) {
+        const more = document.createElement("p");
+        more.className = "card-matches-more";
+        more.textContent = `+${matches.length - MAX_CHAPTER_MATCHES} more`;
+        box.appendChild(more);
+      }
+      box.hidden = false;
+    };
+
     const applyFilter = () => {
-      const q = search.value.trim().toLowerCase();
+      const rawQ = search.value.trim();
+      const q = rawQ.toLowerCase();
+      let visibleCount = 0;
+
       cards.forEach((c) => {
         const matchCat = activeCat === "all" || c.dataset.cat === activeCat;
         const matchQ = !q || c.dataset.search.includes(q);
-        c.hidden = !(matchCat && matchQ);
+        const visible = matchCat && matchQ;
+        c.hidden = !visible;
+        if (visible) {
+          visibleCount += 1;
+          renderChapterMatches(c, q);
+        } else {
+          renderChapterMatches(c, "");
+        }
       });
+
+      clearSearchBtn.hidden = search.value.length === 0;
+      clearFiltersBtn.hidden = !rawQ && activeCat === "all";
+
+      let statusText = `Showing ${visibleCount} of ${totalTopics} topics`;
+      if (rawQ) statusText += ` for "${rawQ}"`;
+      if (activeCat !== "all") statusText += ` in ${activeCat}`;
+      resultsStatus.textContent = statusText;
+
+      const isEmpty = visibleCount === 0;
+      topicGrid.hidden = isEmpty;
+      emptyState.hidden = !isEmpty;
+      if (isEmpty) {
+        if (rawQ && activeCat !== "all") {
+          emptyMessage.textContent = `No topics or chapters matched "${rawQ}" in ${activeCat}. Try another concept or reset your filters to view all ${totalTopics} guides.`;
+        } else if (rawQ) {
+          emptyMessage.textContent = `No topics or chapters matched "${rawQ}". Try one of the verified concepts below or clear filters to browse all ${totalTopics} guides.`;
+        } else {
+          emptyMessage.textContent = `No topics found in ${activeCat}. Reset your filters to browse all ${totalTopics} guides.`;
+        }
+      }
     };
+
+    const resetFilters = () => {
+      search.value = "";
+      activeCat = "all";
+      syncCategoryButtons();
+      applyFilter();
+      search.focus();
+    };
+
     search.addEventListener("input", applyFilter);
+    clearSearchBtn.addEventListener("click", () => {
+      search.value = "";
+      applyFilter();
+      search.focus();
+    });
+    clearFiltersBtn.addEventListener("click", resetFilters);
+    emptyClearBtn.addEventListener("click", resetFilters);
+
     buttons.forEach((b) => {
       b.addEventListener("click", () => {
         activeCat = b.dataset.cat;
-        buttons.forEach((x) => x.classList.toggle("is-active", x === b));
+        syncCategoryButtons();
         applyFilter();
       });
     });
+
+    suggestionButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        search.value = btn.dataset.query || "";
+        activeCat = "all";
+        syncCategoryButtons();
+        applyFilter();
+        search.focus();
+      });
+    });
+
+    applyFilter();
   </script>
 </body>
 </html>
