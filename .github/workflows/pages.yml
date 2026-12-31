@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
@@ -18,8 +16,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Verify Hub Integrity
@@ -27,15 +25,46 @@ jobs:
 
   deploy:
     needs: verify
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      attestations: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Stage static site into _site
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp index.html _site/index.html
+          cp -R shared _site/shared
+          cp -R topics _site/topics
+      - name: Validate staged _site output
+        run: python3 tests/verify_staged_site.py _site
+      - name: Generate SHA-256 checksum manifest
+        run: |
+          MANIFEST="${RUNNER_TEMP}/site-checksums.sha256"
+          (
+            cd _site
+            find . -type f -print0 | LC_ALL=C sort -z | sed -z 's|^\./||' | xargs -0 sha256sum
+          ) > "${MANIFEST}"
+          {
+            echo "### Staged Site SHA-256 Checksum Manifest"
+            echo ""
+            echo "- Files hashed: $(wc -l < "${MANIFEST}")"
+            echo "- Manifest SHA-256: \`$(sha256sum "${MANIFEST}" | awk '{print $1}')\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: "."
+          path: "_site"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/site-checksums.sha256
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
