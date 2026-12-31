@@ -10,7 +10,7 @@
   --muted: #4a5263;
   --faint: #5e6779;
   --line: #d2d8e1;
-  
+
   /* Systems Semantic Palette */
   --accent: #2a52d4;
   --accent-ink: #ffffff;
@@ -49,7 +49,7 @@
     --muted: #aab3c4;
     --faint: #8b95a8;
     --line: #29313e;
-    
+
     --accent: #7d9bff;
     --accent-ink: #0d1016;
     --user: #7d9bff;
@@ -73,7 +73,7 @@
   --muted: #aab3c4;
   --faint: #8b95a8;
   --line: #29313e;
-  
+
   --accent: #7d9bff;
   --accent-ink: #0d1016;
   --user: #7d9bff;
@@ -1099,4 +1099,3 @@ table.compare tr:last-child td { border-bottom: none; }
     font-size: 0.82rem;
   }
 }
-

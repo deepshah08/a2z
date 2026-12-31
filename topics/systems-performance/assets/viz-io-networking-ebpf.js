@@ -440,7 +440,7 @@
         const isBufferStarved = bdpBytes > tcpRmemBytes;
         ctx.font = OS.font(11, 'mono', 400);
         ctx.fillStyle = isBufferStarved ? OS.C.red : OS.C.green;
-        ctx.fillText(isBufferStarved 
+        ctx.fillText(isBufferStarved
           ? `⚠️ BUFFER BOTTLENECK: BDP (${(bdpBytes / 1024 / 1024).toFixed(1)}MB) exceeds tcp_rmem (${(tcpRmemBytes / 1024 / 1024).toFixed(1)}MB)! Window stalled!`
           : `✓ TUNED: TCP window buffer (${(tcpRmemBytes / 1024 / 1024).toFixed(1)}MB) fully accommodates BDP pipe capacity.`, 16, 46);
 

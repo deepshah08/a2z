@@ -292,7 +292,7 @@
     });
 
     OS.button(controls, 'Client Reads Block D1', () => {
-      statusText = isSystematic 
+      statusText = isSystematic
         ? '✓ ZERO-COPY READ: DataNode streamed block D1 directly to client socket via splice()/sendfile().'
         : '⚠️ DECODING OVERHEAD: Client had to fetch all blocks and run matrix multiplication just to read 1 block!';
       render();

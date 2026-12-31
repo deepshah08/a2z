@@ -388,10 +388,10 @@
 
       readout.innerHTML = `
         <b>Process Control Block (PCB) [PID: ${pid}]</b><br>
-        • <b>State:</b> <span class="hl">${currentState}</span> &nbsp;|&nbsp; 
-        • <b>Program Counter (PC):</b> <code>${OS.fmtHex(0x00400000 + cpuCycles * 4, 8)}</code> &nbsp;|&nbsp; 
+        • <b>State:</b> <span class="hl">${currentState}</span> &nbsp;|&nbsp;
+        • <b>Program Counter (PC):</b> <code>${OS.fmtHex(0x00400000 + cpuCycles * 4, 8)}</code> &nbsp;|&nbsp;
         • <b>Registers:</b> <code>RAX=0x${(cpuCycles).toString(16)}, RSP=0x7FFFEEA0</code><br>
-        • <b>Open File Descriptors:</b> <code>[0: stdin, 1: stdout, 2: stderr, 3: socket]</code> &nbsp;|&nbsp; 
+        • <b>Open File Descriptors:</b> <code>[0: stdin, 1: stdout, 2: stderr, 3: socket]</code> &nbsp;|&nbsp;
         • <b>Priority:</b> Normal (Nice 0)
       `;
     }
@@ -759,10 +759,10 @@
     function render() {
       cv.redraw();
       readout.innerHTML = `
-        <b>MESI State Meanings:</b> 
-        <b>M (Modified):</b> Dirty cache line, only in this core, memory is stale. | 
-        <b>E (Exclusive):</b> Clean cache line, only in this core. | 
-        <b>S (Shared):</b> Clean cache line, present in multiple cores. | 
+        <b>MESI State Meanings:</b>
+        <b>M (Modified):</b> Dirty cache line, only in this core, memory is stale. |
+        <b>E (Exclusive):</b> Clean cache line, only in this core. |
+        <b>S (Shared):</b> Clean cache line, present in multiple cores. |
         <b>I (Invalid):</b> Cache line is stale and cannot be read without a bus transaction.
       `;
     }

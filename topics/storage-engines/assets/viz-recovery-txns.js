@@ -293,7 +293,7 @@
       mode = val;
       dirtyInKernel = 0;
       fsyncNeeded = false;
-      statusText = val === 'DIRECT_IO' 
+      statusText = val === 'DIRECT_IO'
         ? 'Switched to O_DIRECT: DBMS buffer pool transfers straight to NVMe via DMA.'
         : 'Switched to Buffered I/O: Writes copy into Linux kernel page cache. Requires explicit fsync() for durability!';
       render();

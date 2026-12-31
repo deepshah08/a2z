@@ -289,7 +289,7 @@
       cv.redraw();
       readout.innerHTML = `
         <b>The Multi-Level Paging Trade-off:</b><br>
-        A linear 32-bit page table requires <b>4 MB</b> for every single process, even if it only uses 16 KB of code. 
+        A linear 32-bit page table requires <b>4 MB</b> for every single process, even if it only uses 16 KB of code.
         Multi-level paging allocates sub-tables <i>on demand</i>. Unallocated address space ranges have null PDE pointers, saving gigabytes of physical RAM.
       `;
     }

@@ -45,7 +45,7 @@ def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) ->
 
 
 def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
-    """Idempotently inject hub-nav.css and the topic switcher navbar into topics/<slug>/index.html."""
+    """Idempotently inject hub-nav.css and topic switcher navbar into topics/<slug>/index.html."""
     idx_path = ROOT / "topics" / topic["slug"] / "index.html"
     content = idx_path.read_text(encoding="utf-8")
 
@@ -87,10 +87,14 @@ def build_hub_index(topics: list[dict]) -> None:
     total_chapters = sum(t.get("chapters", 0) for t in topics)
     total_widgets = sum(t.get("vizWidgets", 0) for t in topics)
 
-    filter_btns = ['      <button class="cat-btn is-active" data-cat="all" type="button">All Topics</button>']
+    filter_btns = [
+        '      <button class="cat-btn is-active" data-cat="all" type="button">All Topics</button>'
+    ]
     for cat in categories:
         esc = html.escape(cat)
-        filter_btns.append(f'      <button class="cat-btn" data-cat="{esc}" type="button">{esc}</button>')
+        filter_btns.append(
+            f'      <button class="cat-btn" data-cat="{esc}" type="button">{esc}</button>'
+        )
 
     cards = []
     for t in topics:
@@ -102,25 +106,47 @@ def build_hub_index(topics: list[dict]) -> None:
         ver = html.escape(t["styleVersion"].upper())
         ch = t.get("chapters", 0)
         vz = t.get("vizWidgets", 0)
+        search_text = f"{short_title} {title} {desc} {cat}".lower()
         cards.append(
             f'    <a class="topic-card" href="topics/{slug}/index.html" '
-            f'data-cat="{cat}" data-search="{(short_title + " " + title + " " + desc + " " + cat).lower()}">\n'
+            f'data-cat="{cat}" data-search="{search_text}">\n'
             f'      <div class="card-top">\n'
             f'        <span class="card-cat">{cat}</span>\n'
             f'        <span class="card-ver">{ver}</span>\n'
-            f'      </div>\n'
-            f'      <h2>{title}</h2>\n'
+            f"      </div>\n"
+            f"      <h2>{title}</h2>\n"
             f'      <p class="card-desc">{desc}</p>\n'
             f'      <div class="card-meta">\n'
-            f'        <span>{ch} chapters</span>\n'
-            f'        <span>&middot;</span>\n'
-            f'        <span>{vz} interactive figures</span>\n'
+            f"        <span>{ch} chapters</span>\n"
+            f"        <span>&middot;</span>\n"
+            f"        <span>{vz} interactive figures</span>\n"
             f'        <span class="card-arrow" aria-hidden="true">Open &rarr;</span>\n'
-            f'      </div>\n'
-            f'    </a>'
+            f"      </div>\n"
+            f"    </a>"
         )
 
     nav_html = render_nav(topics, active_slug=None, root_prefix="")
+    meta_desc = (
+        "Unified interactive engineering and quantitative field guides: Computer Architecture, "
+        "OS, Performance, Networks, GC, Storage, Erasure Coding, Distributed Systems, "
+        "System Design, and CFA L2 Quants."
+    )
+    fonts_url = (
+        "https://fonts.googleapis.com/css2?"
+        "family=Bricolage+Grotesque:opsz,wght@12..96,600..800"
+        "&family=IBM+Plex+Mono:wght@400;500;600"
+        "&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+    )
+    hub_lede = (
+        "Ten static, interactive deep-dive guides unified under one shared template, asset "
+        "layer, and navigation bar. Switch between topics from anywhere without losing context."
+    )
+    search_input = (
+        '<input id="hub-search" class="search-input" type="search" '
+        'placeholder="Search topics, concepts '
+        '(e.g. Raft, TLB, ZGC, Reed-Solomon, ARIMA)..." '
+        'autocomplete="off">'
+    )
 
     page = f"""<!doctype html>
 <html lang="en">
@@ -128,10 +154,10 @@ def build_hub_index(topics: list[dict]) -> None:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>A2Z Field Guides — Centralized Interactive Learning Hub</title>
-  <meta name="description" content="Unified interactive engineering and quantitative field guides: Computer Architecture, OS, Performance, Networks, GC, Storage, Erasure Coding, Distributed Systems, System Design, and CFA L2 Quants.">
+  <meta name="description" content="{meta_desc}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="{fonts_url}" rel="stylesheet">
   <link rel="stylesheet" href="shared/hub-nav.css">
   <meta name="color-scheme" content="light dark">
   <script>
@@ -375,7 +401,7 @@ def build_hub_index(topics: list[dict]) -> None:
       <div>
         <p class="eyebrow">Centralized Interactive Curriculum</p>
         <h1>A2Z Field Guides</h1>
-        <p class="lede">Ten static, interactive deep-dive guides unified under one shared template, asset layer, and navigation bar. Switch between topics from anywhere without losing context.</p>
+        <p class="lede">{hub_lede}</p>
       </div>
       <button id="hub-theme-toggle" class="theme-btn" type="button">Theme</button>
     </header>
@@ -388,7 +414,7 @@ def build_hub_index(topics: list[dict]) -> None:
     </section>
 
     <section class="controls" aria-label="Filter topics">
-      <input id="hub-search" class="search-input" type="search" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, ARIMA)..." autocomplete="off">
+      {search_input}
       <div class="cat-filters" role="group" aria-label="Category filter">
 {chr(10).join(filter_btns)}
       </div>
@@ -408,7 +434,8 @@ def build_hub_index(topics: list[dict]) -> None:
     const root = document.documentElement;
     const tbtn = document.getElementById("hub-theme-toggle");
     const isDark = () => root.getAttribute("data-theme") === "dark" ||
-      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      (!root.getAttribute("data-theme") &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
     const syncBtn = () => {{ tbtn.textContent = isDark() ? "Light Mode" : "Dark Mode"; }};
     syncBtn();
     tbtn.addEventListener("click", () => {{

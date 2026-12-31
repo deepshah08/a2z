@@ -3,7 +3,7 @@
 /**
  * Universal Curriculum Generator & Scaffolder
  * Generates an interactive "A-to-Z Fundamentals" web application for any subject.
- * 
+ *
  * Usage:
  *   node pipeline/scaffold.js --title "Computer Networks, Packet by Packet" --out ../a2z-networks --short "networks"
  */
@@ -53,8 +53,8 @@ const pkgJson = {
   version: "1.0.0",
   description: `${opts.title} — An interactive visual field guide`,
   scripts: {
-    "test": "node tests/audit-all-widgets.js && python3 tests/e2e-browser-audit.py",
-    "test:unit": "node tests/audit-all-widgets.js",
+    "test": "python3 tests/e2e-browser-audit.py",
+    "test:hub": "python3 tests/verify_hub.py",
     "test:e2e": "python3 tests/e2e-browser-audit.py"
   },
   author: opts.author,
@@ -66,21 +66,19 @@ fs.writeFileSync(path.join(targetDir, 'package.json'), JSON.stringify(pkgJson, n
 const currentDir = __dirname;
 const rootDir = path.resolve(currentDir, '..');
 
-const coreSrc = fs.readFileSync(path.join(rootDir, 'assets', 'core.js'), 'utf8');
-const styleSrc = fs.readFileSync(path.join(rootDir, 'assets', 'style.css'), 'utf8');
-const testSrc = fs.readFileSync(path.join(rootDir, 'tests', 'audit-all-widgets.js'), 'utf8');
+const coreSrc = fs.readFileSync(path.join(rootDir, 'shared', 'v2', 'core.js'), 'utf8');
+const styleSrc = fs.readFileSync(path.join(rootDir, 'shared', 'v2', 'style.css'), 'utf8');
+const verifyHubSrc = fs.readFileSync(path.join(rootDir, 'tests', 'verify_hub.py'), 'utf8');
 const e2eSrc = fs.readFileSync(path.join(rootDir, 'tests', 'e2e-browser-audit.py'), 'utf8');
 
 fs.writeFileSync(path.join(targetDir, 'assets', 'core.js'), coreSrc);
 fs.writeFileSync(path.join(targetDir, 'assets', 'style.css'), styleSrc);
-fs.writeFileSync(path.join(targetDir, 'tests', 'audit-all-widgets.js'), testSrc);
+fs.writeFileSync(path.join(targetDir, 'tests', 'verify_hub.py'), verifyHubSrc);
 fs.writeFileSync(path.join(targetDir, 'tests', 'e2e-browser-audit.py'), e2eSrc);
 
 // Workflows
-const cicdSrc = fs.readFileSync(path.join(rootDir, '.github', 'workflows', 'ci-cd.yml'), 'utf8');
-const rollbackSrc = fs.readFileSync(path.join(rootDir, '.github', 'workflows', 'rollback.yml'), 'utf8');
-fs.writeFileSync(path.join(targetDir, '.github', 'workflows', 'ci-cd.yml'), cicdSrc);
-fs.writeFileSync(path.join(targetDir, '.github', 'workflows', 'rollback.yml'), rollbackSrc);
+const pagesWorkflowSrc = fs.readFileSync(path.join(rootDir, '.github', 'workflows', 'pages.yml'), 'utf8');
+fs.writeFileSync(path.join(targetDir, '.github', 'workflows', 'pages.yml'), pagesWorkflowSrc);
 
 // 3. Generate Hero visualizer (assets/viz-hero.js)
 const heroVizCode = `/* ==========================================================================

@@ -12,9 +12,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def is_local_ref(url: str) -> bool:
-    if not url or url.startswith(("#", "http://", "https://", "mailto:", "data:", "javascript:")):
-        return False
-    return True
+    return bool(url) and not url.startswith(
+        ("#", "http://", "https://", "mailto:", "data:", "javascript:")
+    )
 
 
 def main() -> int:
@@ -71,7 +71,10 @@ def main() -> int:
             print(f"  - {e}")
         return 1
 
-    print(f"PASS: Verified root hub + {len(topics)} topics, all local links/assets/viz scripts & navbars intact.")
+    print(
+        f"PASS: Verified root hub + {len(topics)} topics, "
+        "all local links/assets/viz scripts & navbars intact."
+    )
     return 0
 
 

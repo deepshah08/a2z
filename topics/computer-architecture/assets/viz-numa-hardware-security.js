@@ -287,8 +287,8 @@
 
         ctx.font = OS.font(10, 'sans', 400);
         ctx.fillStyle = OS.C.muted;
-        ctx.fillText(operationalState === 'MEMORY_BOUND' 
-          ? 'Memory-Bound: Throttled by DRAM bus bandwidth. Optimizing ALU instructions has ZERO effect!' 
+        ctx.fillText(operationalState === 'MEMORY_BOUND'
+          ? 'Memory-Bound: Throttled by DRAM bus bandwidth. Optimizing ALU instructions has ZERO effect!'
           : 'Compute-Bound: Saturating execution units. SIMD vectorization and FMA will maximize speed.', 16, h - 16);
       }
     });

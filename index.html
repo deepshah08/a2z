@@ -445,7 +445,8 @@
     const root = document.documentElement;
     const tbtn = document.getElementById("hub-theme-toggle");
     const isDark = () => root.getAttribute("data-theme") === "dark" ||
-      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      (!root.getAttribute("data-theme") &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
     const syncBtn = () => { tbtn.textContent = isDark() ? "Light Mode" : "Dark Mode"; };
     syncBtn();
     tbtn.addEventListener("click", () => {

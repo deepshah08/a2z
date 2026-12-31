@@ -1,0 +1,14 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.ruff_cache/
+
+# OS metadata
+.DS_Store
+
+# Node dependencies (zero-build repo; never commit)
+node_modules/
+
+# Mutable runtime orchestration state
+pipeline/orchestration/state/*.json

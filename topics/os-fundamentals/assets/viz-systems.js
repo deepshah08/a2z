@@ -526,8 +526,8 @@
 
         readout.innerHTML = `
           <b>FTL State:</b> <span class="hl">${flashAction}</span><br>
-          • <b>Write Amplification Factor (WAF):</b> <code>${waf}</code> (Host Writes: ${hostWrites}, Flash Writes: ${flashWrites}) | 
-          • <b>Free Pages:</b> ${freeCount}/${TOTAL_PAGES} | 
+          • <b>Write Amplification Factor (WAF):</b> <code>${waf}</code> (Host Writes: ${hostWrites}, Flash Writes: ${flashWrites}) |
+          • <b>Free Pages:</b> ${freeCount}/${TOTAL_PAGES} |
           • <b>Stale/Invalid Pages:</b> ${invalidCount}/${TOTAL_PAGES}<br>
           <span style="font-size:0.75rem; color:var(--muted)">Flash Physics Law: A page cannot be overwritten in place. The FTL writes out-of-place and runs Garbage Collection (TRIM) to reclaim stale blocks, creating write amplification.</span>
         `;
@@ -838,7 +838,7 @@
     function render() {
       cv.redraw();
       readout.innerHTML = `
-        <b>Linux Container Architecture:</b> Containers are not hypervisors or VMs. 
+        <b>Linux Container Architecture:</b> Containers are not hypervisors or VMs.
         <b>Namespaces</b> restrict what a process can <i>see</i> (PID, network, mount points), while <b>cgroups v2</b> restrict what a process can <i>use</i> (CPU cores, memory, disk I/O).
       `;
     }

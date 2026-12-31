@@ -502,8 +502,8 @@
         // Guidance text
         ctx.font = OS.font(10, 'sans', 400);
         ctx.fillStyle = OS.C.muted;
-        ctx.fillText(profileMode === 'MEMORY_BOUND' 
-          ? 'Backend Bound: CPU cores stalled waiting for LLC / DRAM memory loads. Optimize cache locality!' 
+        ctx.fillText(profileMode === 'MEMORY_BOUND'
+          ? 'Backend Bound: CPU cores stalled waiting for LLC / DRAM memory loads. Optimize cache locality!'
           : (profileMode === 'BRANCH_MISS' ? 'Bad Speculation: Pipeline flushes from unpredictable if/else branches. Use branchless code!' : 'Retiring > 60%: Near-optimal microarchitecture utilization.'),
           barX, legendY + 30);
       }
@@ -606,7 +606,7 @@
         const diagY = timeY + timeH + 42;
         ctx.font = OS.font(10, 'sans', 400);
         ctx.fillStyle = throttledMs > 0 ? OS.C.red : OS.C.green;
-        ctx.fillText(throttledMs > 0 
+        ctx.fillText(throttledMs > 0
           ? `⚠️ CPU THROT_CNT: Container hard-frozen for ${throttledMs}ms of this 100ms slice! Tail latency p99 balloons by ${throttledMs}ms.`
           : '✓ NO THROTTLING: Application CPU demand fits within assigned quota.', 16, diagY);
 
