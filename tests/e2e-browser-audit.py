@@ -14,6 +14,112 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from html.parser import HTMLParser
+
+
+class ControlAccessibilityParser(HTMLParser):
+    """Collects form controls, labels, outputs, and element IDs from rendered DOM."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.id_counts = {}
+        self.controls = []
+        self.labels = []
+        self.outputs = []
+        self._label_stack = []
+
+    def handle_starttag(self, tag, attrs):
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        el_id = attr_map.get("id", "").strip()
+        if el_id:
+            self.id_counts[el_id] = self.id_counts.get(el_id, 0) + 1
+
+        if tag_l in ("input", "select"):
+            self.controls.append(
+                {
+                    "tag": tag_l,
+                    "type": attr_map.get("type", "").strip().lower(),
+                    "id": attr_map.get("id", ""),
+                    "aria_label": attr_map.get("aria-label", ""),
+                }
+            )
+        elif tag_l == "label":
+            entry = {"for": attr_map.get("for", ""), "text_parts": []}
+            self.labels.append(entry)
+            self._label_stack.append(entry)
+        elif tag_l == "output":
+            self.outputs.append(
+                {
+                    "for": attr_map.get("for", ""),
+                    "has_for": "for" in attr_map,
+                }
+            )
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag.lower() == "label" and self._label_stack:
+            self._label_stack.pop()
+
+    def handle_data(self, data):
+        if self._label_stack:
+            self._label_stack[-1]["text_parts"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "label" and self._label_stack:
+            self._label_stack.pop()
+
+
+def audit_control_accessibility(rendered_html):
+    """Verify every rendered <input> and <select> has a unique non-empty id and valid label."""
+    parser = ControlAccessibilityParser()
+    parser.feed(rendered_html)
+    parser.close()
+
+    errors = []
+    label_text_by_for = {}
+    for lab in parser.labels:
+        for_id = lab["for"].strip()
+        text = " ".join("".join(lab["text_parts"]).split())
+        if for_id and text:
+            label_text_by_for[for_id] = text
+
+    control_ids = set()
+    for idx, ctrl in enumerate(parser.controls, start=1):
+        tag = ctrl["tag"]
+        raw_id = ctrl["id"]
+        ctrl_id = raw_id.strip()
+        aria_label = ctrl["aria_label"].strip()
+
+        if not ctrl_id:
+            errors.append(f"<{tag}> #{idx} is missing a non-empty id attribute")
+            continue
+
+        if any(ch.isspace() for ch in ctrl_id):
+            errors.append(f'<{tag} id="{ctrl_id}"> contains whitespace in id attribute')
+
+        if parser.id_counts.get(ctrl_id, 0) > 1:
+            errors.append(f'<{tag} id="{ctrl_id}"> has a duplicate id in the document')
+
+        control_ids.add(ctrl_id)
+
+        has_label = ctrl_id in label_text_by_for
+        has_aria = bool(aria_label)
+        if not has_label and not has_aria:
+            errors.append(
+                f'<{tag} id="{ctrl_id}"> has neither a non-empty '
+                f'<label for="{ctrl_id}"> nor an aria-label'
+            )
+
+    for idx, out in enumerate(parser.outputs, start=1):
+        if out["has_for"]:
+            for_id = out["for"].strip()
+            if not for_id:
+                errors.append(f"<output> #{idx} has an empty for attribute")
+            elif for_id not in control_ids:
+                errors.append(f'<output for="{for_id}"> does not match any rendered control id')
+
+    return len(parser.controls), len(parser.outputs), errors
 
 
 def find_chrome():
@@ -131,27 +237,28 @@ frame.onload = () => {{
     return False
 
 
-def run_audit():
-    chrome = find_chrome()
-    if not chrome:
-        print(
-            "❌ FAIL: Headless Chrome/Chromium not found on host. "
-            "Install Chrome or Chromium to run Stage 3 E2E audit."
-        )
-        return 1
+def resolve_target_pages(repo_dir, cli_args):
+    if cli_args:
+        return [os.path.abspath(p) for p in cli_args]
+    topics_json = os.path.join(repo_dir, "topics.json")
+    if os.path.exists(topics_json):
+        with open(topics_json, encoding="utf-8") as f:
+            manifest = json.load(f)
+        pages = [
+            os.path.join(repo_dir, "topics", t["slug"], "index.html")
+            for t in manifest.get("topics", [])
+        ]
+        if pages:
+            return pages
+    return [os.path.join(repo_dir, "index.html")]
 
-    repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    html_path = os.path.join(repo_dir, "index.html")
 
+def audit_page(chrome, html_path):
     if not os.path.exists(html_path):
-        print(f"❌ Error: index.html not found at {html_path}")
-        return 1
+        print(f"❌ Error: HTML file not found at {html_path}")
+        return False
 
-    print("\n======================================================")
-    print("STAGE 3: HEADLESS CHROME E2E AUDIT & PIXEL RASTER")
-    print("======================================================")
-    print(f"  🌐 Chrome Binary: {chrome}")
-    print(f"  📄 Target File:   {html_path}\n")
+    print(f"  📄 Target File:   {html_path}")
 
     # 1. Dump DOM after browser executes all JavaScript
     cmd_dom = [
@@ -169,16 +276,16 @@ def run_audit():
     try:
         res = subprocess.run(cmd_dom, capture_output=True, text=True, timeout=60, check=False)
     except subprocess.TimeoutExpired:
-        print("❌ FAIL: Headless Chrome timed out while loading index.html")
-        return 1
+        print(f"❌ FAIL: Headless Chrome timed out while loading {html_path}")
+        return False
     except (OSError, subprocess.SubprocessError) as e:
         print(f"❌ FAIL: Error launching Chrome: {e}")
-        return 1
+        return False
 
     if res.returncode != 0:
         print(f"❌ FAIL: Chrome exited with non-zero status code: {res.returncode}")
         print(res.stderr)
-        return 1
+        return False
 
     rendered_html = res.stdout
 
@@ -188,7 +295,7 @@ def run_audit():
         print("❌ FAIL: Uncaught exceptions detected in browser runtime:")
         for err in uncaught_errors:
             print(f"   {err}")
-        return 1
+        return False
     print("  ✅ Browser Runtime: Zero uncaught exceptions or script errors")
 
     # Audit 2: KaTeX Math Rendering in Real DOM
@@ -203,7 +310,7 @@ def run_audit():
                 "❌ FAIL: No rendered KaTeX formulas found in live DOM "
                 "despite LaTeX expressions present in body!"
             )
-            return 1
+            return False
         print(
             f"  ✅ KaTeX Live Engine: {katex_count} mathematical expressions rendered successfully"
         )
@@ -219,7 +326,7 @@ def run_audit():
         print(
             "❌ FAIL: Zero canvas elements mounted in live DOM! Check OS.canvas / OS.boot wiring."
         )
-        return 1
+        return False
     print(f"  ✅ Canvas Stages: {canvas_count} visualizer canvases mounted and running")
 
     # Audit 4: Segmented Control & Pill Track Architecture
@@ -231,13 +338,25 @@ def run_audit():
                 f"❌ FAIL: Mismatched active states ({active_btn_count} active buttons "
                 f"for {seg_track_count} segmented tracks)!"
             )
-            return 1
+            return False
         print(
             f"  ✅ Segmented Controls: {seg_track_count} pill tracks verified "
             f"with high-contrast active states ({active_btn_count} active)"
         )
 
-    # Audit 5: Pixel Rasterization & Layout Render Check
+    # Audit 5: Form Control Accessibility (Unique IDs & Label Bindings)
+    ctrl_count, out_count, a11y_errors = audit_control_accessibility(rendered_html)
+    if a11y_errors:
+        print(f"❌ FAIL: Control accessibility violations detected ({len(a11y_errors)}):")
+        for err in a11y_errors:
+            print(f"   - {err}")
+        return False
+    print(
+        f"  ✅ Control Accessibility: {ctrl_count} controls and {out_count} outputs "
+        "verified with unique IDs and valid labels"
+    )
+
+    # Audit 6: Pixel Rasterization & Layout Render Check
     screenshot_path = "/tmp/e2e-audit-render.png"
     cmd_shot = [
         chrome,
@@ -264,17 +383,51 @@ def run_audit():
     except (OSError, subprocess.SubprocessError) as e:
         print(f"⚠️ Screenshot test skipped: {e}")
 
-    # Audit 6: Mobile Viewport Audit (iPhone 15 - 393x852)
+    # Audit 7: Mobile Viewport Audit (iPhone 15 - 393x852)
     if not check_mobile_viewport(chrome, html_path, 393, 852, "iPhone 15"):
+        return False
+
+    # Audit 8: Mobile Viewport Audit (Pixel 9 Pro XL - 448x996)
+    if not check_mobile_viewport(chrome, html_path, 448, 996, "Pixel 9 Pro XL"):
+        return False
+
+    print("")
+    return True
+
+
+def run_audit():
+    chrome = find_chrome()
+    if not chrome:
+        print(
+            "❌ FAIL: Headless Chrome/Chromium not found on host. "
+            "Install Chrome or Chromium to run Stage 3 E2E audit."
+        )
         return 1
 
-    # Audit 7: Mobile Viewport Audit (Pixel 9 Pro XL - 448x996)
-    if not check_mobile_viewport(chrome, html_path, 448, 996, "Pixel 9 Pro XL"):
+    repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    target_pages = resolve_target_pages(repo_dir, sys.argv[1:])
+
+    print("\n======================================================")
+    print("STAGE 3: HEADLESS CHROME E2E AUDIT & PIXEL RASTER")
+    print("======================================================")
+    print(f"  🌐 Chrome Binary: {chrome}")
+    print(f"  📚 Pages to Audit: {len(target_pages)}\n")
+
+    failed_pages = []
+    for html_path in target_pages:
+        if not audit_page(chrome, html_path):
+            failed_pages.append(html_path)
+
+    if failed_pages:
+        print(
+            f"\n❌ STAGE 3 FAILED: {len(failed_pages)} of {len(target_pages)} "
+            "page(s) failed audit.\n"
+        )
         return 1
 
     print(
-        "\n✨ STAGE 3 PASSED: Real browser execution, KaTeX math, DOM lifecycle, "
-        "and mobile viewports verified.\n"
+        f"\n✨ STAGE 3 PASSED: Verified {len(target_pages)} page(s) for browser execution, "
+        "KaTeX math, DOM lifecycle, control accessibility, and mobile viewports.\n"
     )
     return 0
 

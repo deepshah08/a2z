@@ -50,6 +50,13 @@ def main() -> int:
             if f"topics/{slug}/index.html" not in html:
                 errors.append(f"NAV MISSING LINK to {slug} in {rel}")
 
+        # Check shared dual-ring focus stylesheet link coverage
+        expected_focus_href = (
+            "shared/focus.css" if page == ROOT / "index.html" else "../../shared/focus.css"
+        )
+        if f'href="{expected_focus_href}"' not in html:
+            errors.append(f"MISSING FOCUS STYLESHEET ({expected_focus_href}) in {rel}")
+
         # Topic-specific checks
         if page != ROOT / "index.html":
             if 'href="assets/style.css"' in html or 'src="assets/core.js"' in html:
