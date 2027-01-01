@@ -8,7 +8,7 @@
       "fullTitle": "Computer Architecture & Microarchitecture, Cycle by Cycle \u2014 An Explorable Architectural Guide",
       "category": "Core Systems",
       "description": "An interactive, visual field guide to CPU microarchitecture, pipelining, and cache hierarchies: from RISC hazard forwarding and branch prediction to MESI coherence, NUMA interconnects, and Spectre transient execution.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-cache-coherence.js",
         "viz-numa-hardware-security.js",
@@ -43,7 +43,7 @@
       "fullTitle": "Systems Performance & Linux Kernel Internals, Flame by Flame \u2014 An Explorable Architectural Guide",
       "category": "Core Systems",
       "description": "An interactive, visual field guide to Linux kernel internals and systems performance engineering: from CFS CPU scheduling, TLB shootdowns, and page cache writeback to io_uring, eBPF, and Flame Graphs.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-cpu-scheduling.js",
         "viz-io-networking-ebpf.js",
@@ -60,7 +60,7 @@
       "fullTitle": "Computer Networks, Packet by Packet \u2014 An Interactive Visual Field Guide",
       "category": "Core Systems",
       "description": "An interactive, visual field guide to computer networking fundamentals: from packets, DNS, and HTTP/3 QUIC to TCP congestion control, BGP routing, and eBPF XDP.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-app-transport.js",
         "viz-link-systems.js",
@@ -78,7 +78,7 @@
       "fullTitle": "Garbage Collection & Managed Runtimes, Heap by Heap \u2014 An Explorable Architectural Guide",
       "category": "Runtimes & Storage",
       "description": "An interactive, visual field guide to garbage collection and runtime memory management: from Tri-Color marking, generational heaps, and Card Tables to G1GC regions, ZGC colored pointers, and safepoints.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-generational-jvm.js",
         "viz-low-latency-g1-zgc.js",
@@ -95,7 +95,7 @@
       "fullTitle": "Storage Engines & Database Internals, Block by Block \u2014 An Explorable Architectural Guide",
       "category": "Runtimes & Storage",
       "description": "An interactive, visual field guide to storage engines and database internals: from NAND flash, slotted pages, and B+ trees to LSM compaction, buffer pools, ARIES recovery, and MVCC.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-indexes-trees.js",
         "viz-recovery-txns.js",
@@ -112,7 +112,7 @@
       "fullTitle": "Erasure Coding & Storage Math, Bit by Bit \u2014 An Explorable Architectural Guide",
       "category": "Runtimes & Storage",
       "description": "An interactive, visual field guide to storage mathematics, erasure coding, and data compression: from Galois Fields and Reed-Solomon matrices to HDFS 3.0 striped cells, Locally Repairable Codes (LRC), and LZ77.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-galois-parity.js",
         "viz-hdfs-repair-compression.js",
@@ -129,7 +129,7 @@
       "fullTitle": "Distributed Systems, Node by Node \u2014 An Explorable Architectural Guide",
       "category": "Architecture",
       "description": "An interactive, visual field guide to distributed systems fundamentals: from physical clock drift, Lamport timestamps, and Vector Clocks to Raft, Multi-Paxos, PBFT Byzantine fault tolerance, and Google Spanner TrueTime.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-failure-consensus.js",
         "viz-fault-storage.js",
@@ -146,7 +146,7 @@
       "fullTitle": "System Design, Component by Component \u2014 An Explorable Architectural Guide",
       "category": "Architecture",
       "description": "An interactive, visual field guide to system design fundamentals: from Low-Level Design (SOLID, LRU, Lock-Free CAS) and Distributed Infrastructure (Load Balancing, Consistent Hashing, Rate Limiting) to Raft Consensus, Kafka, and hyperscale case studies.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-data-consensus.js",
         "viz-lld-foundations.js",
@@ -164,7 +164,7 @@
       "fullTitle": "CFA Level II: Quantitative Methods, Model by Model \u2014 An Explorable Econometric & Machine Learning Field Guide",
       "category": "Quantitative",
       "description": "An interactive, visual field guide to the official CFA Level II Quantitative Methods curriculum: multiple regression, ANOVA, econometric misspecifications, time-series forecasting, unit roots, cointegration, machine learning algorithms, and Big Data financial pipelines.",
-      "styleVersion": "v1",
+      "styleVersion": "v2",
       "vizFiles": [
         "viz-diagnostics.js",
         "viz-hero.js",

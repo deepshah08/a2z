@@ -54,14 +54,42 @@ def main() -> int:
         if page != ROOT / "index.html":
             if 'href="assets/style.css"' in html or 'src="assets/core.js"' in html:
                 errors.append(f"STALE UNSHARED ASSET REF in {rel}")
+            if "../../shared/v1/" in html:
+                errors.append(f"LEGACY V1 ASSET REF in {rel}")
+            if 'href="../../shared/v2/style.css"' not in html:
+                errors.append(f"MISSING V2 STYLESHEET in {rel}")
+            if 'src="../../shared/v2/core.js"' not in html:
+                errors.append(f"MISSING V2 CORE SCRIPT in {rel}")
+            if '<meta name="color-scheme" content="light dark">' not in html:
+                errors.append(f"MISSING COLOR-SCHEME META in {rel}")
+            if 'localStorage.getItem("os-theme")' not in html and "localStorage.getItem('os-theme')" not in html:
+                errors.append(f"MISSING OS-THEME BOOTSTRAP SCRIPT in {rel}")
+            if 'id="scroll-progress"' not in html:
+                errors.append(f"MISSING SCROLL-PROGRESS BAR in {rel}")
+            if 'class="masthead-sticky"' not in html:
+                errors.append(f"MISSING MASTHEAD-STICKY in {rel}")
+            if 'class="masthead"' not in html:
+                errors.append(f"MISSING MASTHEAD WRAPPER in {rel}")
+            if 'class="hero-meta"' not in html:
+                errors.append(f"MISSING HERO-META PILLS in {rel}")
+            if 'class="site-head"' in html:
+                errors.append(f"LEGACY SITE-HEAD MARKUP in {rel}")
+            if 'class="part-header"' in html:
+                errors.append(f"LEGACY PART-HEADER MARKUP in {rel}")
+            for cap in re.findall(r"<figcaption[^>]*>(.*?)</figcaption>", html, re.S):
+                if re.match(r"^\s*(?:Figure\b|Fig\.)", cap, re.I):
+                    snippet = cap.strip()[:60]
+                    errors.append(f"HARDCODED FIGURE PREFIX in {rel}: {snippet!r}")
             tdir = page.parent / "assets"
             for vf in sorted(tdir.glob("viz-*.js")):
                 if vf.name not in html:
                     errors.append(f"UNREFERENCED VIZ SCRIPT in {rel}: {vf.name}")
 
-    # Verify root index links to all topics
+    # Verify root index links to all topics & manifest uses v2
     idx_html = (ROOT / "index.html").read_text(encoding="utf-8")
     for t in topics:
+        if t.get("styleVersion") != "v2":
+            errors.append(f"MANIFEST NOT V2 for {t['slug']}: {t.get('styleVersion')!r}")
         if t["title"] not in idx_html and t["shortTitle"] not in idx_html:
             errors.append(f"INDEX MISSING CARD for {t['slug']}")
 
