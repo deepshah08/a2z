@@ -604,10 +604,6 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       transform: translateY(-2px);
       border-color: var(--accent);
     }}
-    .topic-card:has(.card-primary-link:focus-visible) {{
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-soft);
-    }}
     .topic-card[hidden] {{ display: none; }}
     .card-top {{
       display: flex;
@@ -646,10 +642,15 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       position: absolute;
       inset: 0;
       z-index: 1;
-      border-radius: inherit;
+      border-radius: 14px;
     }}
     .card-primary-link:focus-visible {{
       outline: none;
+    }}
+    .card-primary-link:focus-visible::after {{
+      inset: -1px;
+      border: 1px solid var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }}
     .card-desc {{
       margin: 0 0 16px;
