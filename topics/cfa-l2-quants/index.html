@@ -8,13 +8,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../../shared/v1/style.css">
+  <link rel="stylesheet" href="../../shared/v2/style.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
           onload="if (typeof renderMathInElement === 'function') renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], throwOnError: false});"></script>
+  <meta name="color-scheme" content="light dark">
+  <script>
+  {
+    const saved = localStorage.getItem("os-theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  }
+  </script>
   <!-- A2Z-HUB-CSS -->
   <link rel="stylesheet" href="../../shared/hub-nav.css">
+  <link rel="stylesheet" href="../../shared/focus.css">
 </head>
 <body>
 <!-- A2Z-HUB-NAV:START -->
@@ -35,27 +43,39 @@
     </div>
   </div>
 </nav>
+<script defer src="../../shared/hub-nav.js"></script>
 <!-- A2Z-HUB-NAV:END -->
 
-<header class="site-head">
-  <div class="brand">
-    <span class="badge">CURRICULUM</span>
-    <span class="title">CFA Level II: Quantitative Methods</span>
-  </div>
-  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">◐ Theme</button>
-</header>
+<div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
-<section class="hero">
-  <div class="hero-text">
-    <p class="eyebrow">Interactive Financial Econometrics &amp; Machine Learning</p>
-    <h1>CFA Level II: Quantitative Methods, Model by Model</h1>
-    <p class="lede">A rigorous, interactive visual field guide covering the complete official CFA Level II Quantitative Methods curriculum. From multiple regression assumptions and ANOVA decomposition to heteroskedasticity corrections, unit root Dickey-Fuller tests, cointegration, penalized machine learning, and Big Data text wrangling.</p>
-    <p class="hero-hint">↓ Test the flagship Multi-Factor Econometric Studio below or navigate directly through the curriculum.</p>
+<div class="masthead-sticky">
+  <div class="masthead-bar">
+    <div class="brand">
+      <span>CFA Level II: Quantitative Methods</span>
+      <span class="brand-badge">2026 EDITION</span>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark theme" aria-pressed="false">Dark</button>
   </div>
-  <figure class="viz viz-hero" data-viz="quantsArenaHero">
-    <figcaption>Figure 00 — The Multi-Factor Econometric &amp; Machine Learning Quant Studio: Inject conditional heteroskedasticity, serial correlation, or severe multicollinearity into multi-factor asset returns; compare standard OLS vs. White vs. Newey-West vs. Ridge/Lasso estimators with live ANOVA diagnostics.</figcaption>
-  </figure>
-</section>
+</div>
+
+<header class="masthead">
+  <div class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Interactive Financial Econometrics &amp; Machine Learning</p>
+      <h1>CFA Level II: Quantitative Methods, Model by Model</h1>
+      <p class="lede">A rigorous, interactive visual field guide covering the complete official CFA Level II Quantitative Methods curriculum. From multiple regression assumptions and ANOVA decomposition to heteroskedasticity corrections, unit root Dickey-Fuller tests, cointegration, penalized machine learning, and Big Data text wrangling.</p>
+        <div class="hero-meta" aria-label="Guide overview">
+          <span class="hero-pill">4 Parts</span>
+          <span class="hero-pill">22 Chapters</span>
+          <span class="hero-pill">23 Live Simulators</span>
+        </div>
+      <p class="hero-hint">↓ Test the flagship Multi-Factor Econometric Studio below or navigate directly through the curriculum.</p>
+    </div>
+    <figure class="viz viz-hero" data-viz="quantsArenaHero">
+      <figcaption>The Multi-Factor Econometric &amp; Machine Learning Quant Studio: Inject conditional heteroskedasticity, serial correlation, or severe multicollinearity into multi-factor asset returns; compare standard OLS vs. White vs. Newey-West vs. Ridge/Lasso estimators with live ANOVA diagnostics.</figcaption>
+    </figure>
+  </div>
+</header>
 
 <div class="layout">
   <nav class="toc" aria-label="Table of contents">
@@ -102,7 +122,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-1">
       <span class="part-label">Part I</span>
-      <h2>Multiple Regression &amp; Model Diagnostics</h2>
+      <h2 class="part-title">Multiple Regression &amp; Model Diagnostics</h2>
       <p class="part-desc">Foundations of multi-factor econometric modeling: Ordinary Least Squares (OLS), the Gauss-Markov theorem, coefficient inference, ANOVA decomposition, and confidence vs. prediction intervals.</p>
     </header>
 
@@ -125,7 +145,7 @@
         <strong>Partial Regression Coefficient Interpretation:</strong> Each slope coefficient $\hat{b}_j$ represents the expected change in $Y$ for a 1-unit increase in $X_j$, <em>holding all other $k-1$ independent variables strictly constant</em>.
       </div>
       <figure class="viz" data-viz="olsRegression">
-        <figcaption>Figure 01 — Multiple Regression Plane &amp; Residual Stems: Adjust partial slopes $\hat{b}_1$ and $\hat{b}_2$ and watch residual disturbance minimization in real time.</figcaption>
+        <figcaption>Multiple Regression Plane &amp; Residual Stems: Adjust partial slopes $\hat{b}_1$ and $\hat{b}_2$ and watch residual disturbance minimization in real time.</figcaption>
       </figure>
     </section>
 
@@ -138,7 +158,7 @@
       <p>A $(1 - \alpha)$ confidence interval for the true population coefficient is constructed as:</p>
       $$\hat{b}_j \pm t_{c, \, \alpha/2} \times s_{\hat{b}_j}$$
       <figure class="viz" data-viz="hypothesisTesting">
-        <figcaption>Figure 02 — Student's t-Distribution Critical Region: Vary sample $t$-statistic, significance level $\alpha$, and degrees of freedom $n - k - 1$ to determine statistical significance.</figcaption>
+        <figcaption>Student's t-Distribution Critical Region: Vary sample $t$-statistic, significance level $\alpha$, and degrees of freedom $n - k - 1$ to determine statistical significance.</figcaption>
       </figure>
     </section>
 
@@ -154,7 +174,7 @@
         <strong>Exam Key Fact:</strong> $\bar{R}^2$ is always $\le R^2$, can become negative when a model has weak explanatory power and high $k$, and only increases if the added regressor's $|t| > 1$.
       </div>
       <figure class="viz" data-viz="anovaDecomposition">
-        <figcaption>Figure 03 — Dynamic ANOVA Table &amp; Sum of Squares Partition: Adjust model $R^2$, sample size $n$, and regressor count $k$ to observe the divergence between $R^2$ and Adjusted $\bar{R}^2$.</figcaption>
+        <figcaption>Dynamic ANOVA Table &amp; Sum of Squares Partition: Adjust model $R^2$, sample size $n$, and regressor count $k$ to observe the divergence between $R^2$ and Adjusted $\bar{R}^2$.</figcaption>
       </figure>
     </section>
 
@@ -167,7 +187,7 @@
       $$F = \frac{\text{MSR}}{\text{MSE}} = \frac{\text{SSR} / k}{\text{SSE} / (n - k - 1)}$$
       <p>The F-statistic follows an asymmetric F-distribution with $(k, n - k - 1)$ degrees of freedom. Because it measures whether the regression explains significantly more variance than random noise, it is strictly a <strong>one-tailed test</strong> evaluated in the right tail.</p>
       <figure class="viz" data-viz="fDistributionTest">
-        <figcaption>Figure 04 — Asymmetric F-Distribution Right-Tail Rejection Stage: Adjust numerator and denominator degrees of freedom to observe F critical thresholds.</figcaption>
+        <figcaption>Asymmetric F-Distribution Right-Tail Rejection Stage: Adjust numerator and denominator degrees of freedom to observe F critical thresholds.</figcaption>
       </figure>
     </section>
 
@@ -184,7 +204,7 @@
         <strong>Exam Rule:</strong> Prediction intervals are <em>always wider</em> than confidence intervals for the conditional mean due to the extra $+1 \times \text{MSE}$ term under the square root. Both expand hyperbolically as $X_f$ moves away from sample mean $\bar{X}$.
       </div>
       <figure class="viz" data-viz="forecastIntervals">
-        <figcaption>Figure 05 — Hyperbolic Prediction Envelope: Move $X_f$ away from sample mean $\bar{X}$ to watch the expansion of prediction bounds.</figcaption>
+        <figcaption>Hyperbolic Prediction Envelope: Move $X_f$ away from sample mean $\bar{X}$ to watch the expansion of prediction bounds.</figcaption>
       </figure>
     </section>
 
@@ -193,7 +213,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-2">
       <span class="part-label">Part II</span>
-      <h2>Model Misspecification &amp; Econometric Violations</h2>
+      <h2 class="part-title">Model Misspecification &amp; Econometric Violations</h2>
       <p class="part-desc">The core diagnostic triad tested on CFA Level II: Heteroskedasticity, Serial Correlation, and Multicollinearity. Detection algorithms, consequences on OLS inference, and robust covariance corrections.</p>
     </header>
 
@@ -210,7 +230,7 @@
         <li><strong>Remedy:</strong> Compute <strong>White's heteroskedasticity-consistent (robust) standard errors</strong> or use Generalized Least Squares (GLS). Never re-estimate with unadjusted OLS!</li>
       </ul>
       <figure class="viz" data-viz="heteroskedasticityLab">
-        <figcaption>Figure 06 — Fan-Shaped Residual Scatter &amp; Breusch-Pagan Test: Compare homoskedastic vs. conditional heteroskedastic spreads; toggle White robust standard errors.</figcaption>
+        <figcaption>Fan-Shaped Residual Scatter &amp; Breusch-Pagan Test: Compare homoskedastic vs. conditional heteroskedastic spreads; toggle White robust standard errors.</figcaption>
       </figure>
     </section>
 
@@ -228,7 +248,7 @@
         <li><strong>Remedy:</strong> Compute <strong>Newey-West (Hansen-White) standard errors</strong>, which adjust for <em>both</em> serial correlation and heteroskedasticity. Note: White standard errors do NOT correct for serial correlation!</li>
       </ul>
       <figure class="viz" data-viz="serialCorrelationLab">
-        <figcaption>Figure 07 — Serial Correlation Time Sequence &amp; Durbin-Watson Diagnostic: Slide autocorrelation $\rho$ to observe clustering of positive/negative residuals and Newey-West standard error correction.</figcaption>
+        <figcaption>Serial Correlation Time Sequence &amp; Durbin-Watson Diagnostic: Slide autocorrelation $\rho$ to observe clustering of positive/negative residuals and Newey-West standard error correction.</figcaption>
       </figure>
     </section>
 
@@ -246,7 +266,7 @@
         <li><strong>Remedy:</strong> Drop one of the redundant collinear variables, acquire more sample data, or use dimensionality reduction (Ridge regression or PCA).</li>
       </ul>
       <figure class="viz" data-viz="multicollinearityLab">
-        <figcaption>Figure 08 — Multicollinearity VIF Meter &amp; Paradoxical Diagnostics: Adjust pairwise correlation $r(X_1, X_2)$ to watch individual $t$-statistics collapse while overall $F$-statistic remains high.</figcaption>
+        <figcaption>Multicollinearity VIF Meter &amp; Paradoxical Diagnostics: Adjust pairwise correlation $r(X_1, X_2)$ to watch individual $t$-statistics collapse while overall $F$-statistic remains high.</figcaption>
       </figure>
     </section>
 
@@ -260,7 +280,7 @@
         <strong>Exam Trap:</strong> If an omitted factor $X_2$ has a positive relationship with $Y$ ($\beta_2 > 0$) and correlates positively with included $X_1$ ($\text{Cov} > 0$), $\hat{b}_1$ suffers from <strong>positive upward bias</strong>. If one is negative and one positive, downward bias occurs!
       </div>
       <figure class="viz" data-viz="omittedVariableBias">
-        <figcaption>Figure 09 — Omitted Variable Bias Vector Engine: Adjust omitted regressor parameter $\beta_2$ and regressor correlation to observe bias shift away from the true population coefficient.</figcaption>
+        <figcaption>Omitted Variable Bias Vector Engine: Adjust omitted regressor parameter $\beta_2$ and regressor correlation to observe bias shift away from the true population coefficient.</figcaption>
       </figure>
     </section>
 
@@ -269,7 +289,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-3">
       <span class="part-label">Part III</span>
-      <h2>Extensions &amp; Time-Series Analysis</h2>
+      <h2 class="part-title">Extensions &amp; Time-Series Analysis</h2>
       <p class="part-desc">Advanced regression modeling and dynamic time sequences: Dummy qualitative variables, Logistic regression, Outlier Cook's distance, Covariance stationarity, Autoregressive AR(1) models, Unit roots, and ARCH volatility clustering.</p>
     </header>
 
@@ -284,7 +304,7 @@
         <li><strong>Slope Dummy / Interaction Term ($b_3 (X \times D)$):</strong> Alters the slope/sensitivity of $Y$ with respect to $X$, rotating the regression line.</li>
       </ul>
       <figure class="viz" data-viz="dummyVariablesLab">
-        <figcaption>Figure 10 — Intercept Shift vs. Slope Interaction: Toggle between parallel dummy shifts and interactive slope rotations across economic regimes.</figcaption>
+        <figcaption>Intercept Shift vs. Slope Interaction: Toggle between parallel dummy shifts and interactive slope rotations across economic regimes.</figcaption>
       </figure>
     </section>
 
@@ -298,7 +318,7 @@
       $$\ln\left(\frac{P}{1 - P}\right) = \beta_0 + \beta_1 X \implies \text{Odds Ratio (OR)} = e^{\beta_1}$$
       <p>For every 1-unit increase in $X$, the odds of the event occurring are multiplied by $e^{\beta_1}$. Logit models are estimated using <strong>Maximum Likelihood Estimation (MLE)</strong> rather than OLS.</p>
       <figure class="viz" data-viz="logisticRegressionLab">
-        <figcaption>Figure 11 — Sigmoid S-Curve &amp; Probability Cutoff Threshold: Manipulate logit slope $b_1$ and threshold to observe odds ratios and classification decisions.</figcaption>
+        <figcaption>Sigmoid S-Curve &amp; Probability Cutoff Threshold: Manipulate logit slope $b_1$ and threshold to observe odds ratios and classification decisions.</figcaption>
       </figure>
     </section>
 
@@ -315,7 +335,7 @@
         </li>
       </ul>
       <figure class="viz" data-viz="influenceAnalysisLab">
-        <figcaption>Figure 12 — Cook's Distance &amp; Leverage Explorer: Reposition the outlier across the feature space; observe Cook's $D_i$ surge and distort the fitted regression slope.</figcaption>
+        <figcaption>Cook's Distance &amp; Leverage Explorer: Reposition the outlier across the feature space; observe Cook's $D_i$ surge and distort the fitted regression slope.</figcaption>
       </figure>
     </section>
 
@@ -331,7 +351,7 @@
       </ol>
       <p>If a series exhibits a deterministic trend, linear trends ($y_t = b_0 + b_1 t$) model constant absolute dollar increments, while log-linear trends ($\ln y_t = b_0 + b_1 t$) model constant percentage exponential growth.</p>
       <figure class="viz" data-viz="timeSeriesTrends">
-        <figcaption>Figure 13 — Linear vs. Log-Linear Trend Evolution: Compare constant absolute dollar growth against constant percentage exponential growth trajectories.</figcaption>
+        <figcaption>Linear vs. Log-Linear Trend Evolution: Compare constant absolute dollar growth against constant percentage exponential growth trajectories.</figcaption>
       </figure>
     </section>
 
@@ -346,7 +366,7 @@
       <p>Forecasts are generated recursively via the <strong>Chain Rule of Forecasting</strong>:</p>
       $$\hat{x}_{t+1} = b_0 + b_1 x_t, \quad \hat{x}_{t+2} = b_0 + b_1 \hat{x}_{t+1} = b_0 + b_1 (b_0 + b_1 x_t)$$
       <figure class="viz" data-viz="autoregressiveLab">
-        <figcaption>Figure 14 — AR(1) Mean Reversion &amp; Chain Rule Multi-Step Forecast: Set persistence $b_1$ and watch multi-step horizons converge asymptotically to mean reverting level $x_L$.</figcaption>
+        <figcaption>AR(1) Mean Reversion &amp; Chain Rule Multi-Step Forecast: Set persistence $b_1$ and watch multi-step horizons converge asymptotically to mean reverting level $x_L$.</figcaption>
       </figure>
     </section>
 
@@ -362,7 +382,7 @@
         <strong>Remedy:</strong> If a unit root is confirmed, transform the series by <strong>First-Differencing</strong>: $y_t = x_t - x_{t-1}$. An $I(1)$ series integrated of order 1 becomes an $I(0)$ stationary series upon differencing.
       </div>
       <figure class="viz" data-viz="dickeyFullerLab">
-        <figcaption>Figure 15 — Random Walk Unit Root vs. Stationary Paths: Observe non-stationary random walks, Dickey-Fuller test statistics, and first-differencing transformations.</figcaption>
+        <figcaption>Random Walk Unit Root vs. Stationary Paths: Observe non-stationary random walks, Dickey-Fuller test statistics, and first-differencing transformations.</figcaption>
       </figure>
     </section>
 
@@ -379,7 +399,7 @@
         </li>
       </ul>
       <figure class="viz" data-viz="cointegrationArchLab">
-        <figcaption>Figure 16 — Cointegration Equilibrium vs. ARCH Volatility Clustering: Toggle between mean-reverting cointegration spreads and volatility shocks under ARCH(1).</figcaption>
+        <figcaption>Cointegration Equilibrium vs. ARCH Volatility Clustering: Toggle between mean-reverting cointegration spreads and volatility shocks under ARCH(1).</figcaption>
       </figure>
     </section>
 
@@ -388,7 +408,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-4">
       <span class="part-label">Part IV</span>
-      <h2>Machine Learning &amp; Big Data Projects</h2>
+      <h2 class="part-title">Machine Learning &amp; Big Data Projects</h2>
       <p class="part-desc">Modern quantitative workflows in asset management: Penalized regression (Ridge, Lasso), Supervised learners (Trees, Random Forests, SVM, KNN), Unsupervised clustering (PCA, k-Means), Performance evaluation (ROC-AUC), and Big Data NLP pipelines.</p>
     </header>
 
@@ -403,7 +423,7 @@
         <li><strong>Elastic Net:</strong> Combines both penalties ($\alpha L1 + (1 - \alpha) L2$) to handle groups of highly correlated factors.</li>
       </ul>
       <figure class="viz" data-viz="penalizedRegressionLab">
-        <figcaption>Figure 17 — Ridge Shrinkage vs. Lasso Feature Sparsity: Increase penalty parameter $\lambda$ to observe factor shrinkage and Lasso zero-thresholding.</figcaption>
+        <figcaption>Ridge Shrinkage vs. Lasso Feature Sparsity: Increase penalty parameter $\lambda$ to observe factor shrinkage and Lasso zero-thresholding.</figcaption>
       </figure>
     </section>
 
@@ -419,7 +439,7 @@
         <li><strong>Boosting:</strong> Trains trees sequentially, with each subsequent learner focusing on the residual errors of prior trees (e.g., AdaBoost, Gradient Boosting).</li>
       </ul>
       <figure class="viz" data-viz="decisionTreeLab">
-        <figcaption>Figure 18 — CART Feature Space Partitioning: Vary maximum tree depth and observe the progression from generalized decision stumps to overfitted decision boundaries.</figcaption>
+        <figcaption>CART Feature Space Partitioning: Vary maximum tree depth and observe the progression from generalized decision stumps to overfitted decision boundaries.</figcaption>
       </figure>
     </section>
 
@@ -433,7 +453,7 @@
         <li><strong>k-Nearest Neighbors (KNN):</strong> A non-parametric, lazy learner that classifies a target based on majority vote among its $k$ closest neighbors in feature space. Small $k$ leads to high variance (overfitting); large $k$ leads to high bias (underfitting).</li>
       </ul>
       <figure class="viz" data-viz="svmKnnLab">
-        <figcaption>Figure 19 — SVM Margin Hyperplane vs. KNN Neighborhoods: Adjust regularization penalty $C$ and neighbor count $k$ to observe decision boundaries.</figcaption>
+        <figcaption>SVM Margin Hyperplane vs. KNN Neighborhoods: Adjust regularization penalty $C$ and neighbor count $k$ to observe decision boundaries.</figcaption>
       </figure>
     </section>
 
@@ -447,7 +467,7 @@
         <li><strong>k-Means Clustering:</strong> Partitions assets into $k$ non-overlapping clusters by iteratively assigning observations to the nearest centroid and recalculating centroid means until within-cluster sum of squares is minimized. Sensitive to initial centroid placement and scale.</li>
       </ul>
       <figure class="viz" data-viz="pcaClusteringLab">
-        <figcaption>Figure 20 — PCA Eigenvector Rotation &amp; Asset Risk Clustering: Rotate correlated factor clouds into principal component axes; segment equities into k-means risk clusters.</figcaption>
+        <figcaption>PCA Eigenvector Rotation &amp; Asset Risk Clustering: Rotate correlated factor clouds into principal component axes; segment equities into k-means risk clusters.</figcaption>
       </figure>
     </section>
 
@@ -465,7 +485,7 @@
         <li><strong>ROC Curve &amp; AUC:</strong> Plots Sensitivity vs. $(1 - \text{Specificity})$ across all classification thresholds. AUC measures ranking discrimination ability ($\text{AUC} = 0.5$ is random, $1.0$ is perfect).</li>
       </ul>
       <figure class="viz" data-viz="modelEvaluationLab">
-        <figcaption>Figure 21 — Interactive Confusion Matrix &amp; ROC-AUC Operating Curve: Slide classification threshold; observe the trade-off between Precision and Recall.</figcaption>
+        <figcaption>Interactive Confusion Matrix &amp; ROC-AUC Operating Curve: Slide classification threshold; observe the trade-off between Precision and Recall.</figcaption>
       </figure>
     </section>
 
@@ -485,7 +505,7 @@
         <strong>Financial Backtesting Biases:</strong> Big Data pipelines must strictly guard against <strong>lookahead bias</strong> (using data unavailable at time $t$), <strong>survivorship bias</strong> (excluding defunct firms), and <strong>data snooping bias</strong> (torturing data until spurious significance appears).
       </div>
       <figure class="viz" data-viz="nlpWranglingLab">
-        <figcaption>Figure 22 — Natural Language Processing Earnings Transcript Pipeline: Step through raw text, tokenization, stop-word elimination, lemmatization, and TF-IDF sentiment scoring.</figcaption>
+        <figcaption>Natural Language Processing Earnings Transcript Pipeline: Step through raw text, tokenization, stop-word elimination, lemmatization, and TF-IDF sentiment scoring.</figcaption>
       </figure>
     </section>
 
@@ -499,7 +519,7 @@
   </div>
 </footer>
 
-<script src="../../shared/v1/core.js"></script>
+<script src="../../shared/v2/core.js"></script>
 <script src="assets/viz-hero.js"></script>
 <script src="assets/viz-regression.js"></script>
 <script src="assets/viz-diagnostics.js"></script>

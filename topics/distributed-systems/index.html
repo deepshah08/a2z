@@ -8,13 +8,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../../shared/v1/style.css">
+  <link rel="stylesheet" href="../../shared/v2/style.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
           onload="if (typeof renderMathInElement === 'function') renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], throwOnError: false});"></script>
+  <meta name="color-scheme" content="light dark">
+  <script>
+  {
+    const saved = localStorage.getItem("os-theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  }
+  </script>
   <!-- A2Z-HUB-CSS -->
   <link rel="stylesheet" href="../../shared/hub-nav.css">
+  <link rel="stylesheet" href="../../shared/focus.css">
 </head>
 <body>
 <!-- A2Z-HUB-NAV:START -->
@@ -35,27 +43,39 @@
     </div>
   </div>
 </nav>
+<script defer src="../../shared/hub-nav.js"></script>
 <!-- A2Z-HUB-NAV:END -->
 
-<header class="site-head">
-  <div class="brand">
-    <span class="badge">CURRICULUM</span>
-    <span class="title">Distributed Systems, Node by Node</span>
-  </div>
-  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">◐ Theme</button>
-</header>
+<div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
-<section class="hero">
-  <div class="hero-text">
-    <p class="eyebrow">Interactive Systems Field Guide</p>
-    <h1>Distributed Systems, Node by Node</h1>
-    <p class="lede">Synthesizing Maarten van Steen, Andrew Tanenbaum, Nancy Lynch, Martin Kleppmann, and seminal systems papers into an explorable visual guide. From physical clock drift and vector clocks to Multi-Paxos (HDFS QJM), Raft consensus, Byzantine fault tolerance, and Google Spanner TrueTime.</p>
-    <p class="hero-hint">↓ Scroll through the curriculum or test the live Distributed Consensus &amp; Network Partition Arena below.</p>
+<div class="masthead-sticky">
+  <div class="masthead-bar">
+    <div class="brand">
+      <span>Distributed Systems, Node by Node</span>
+      <span class="brand-badge">2026 EDITION</span>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark theme" aria-pressed="false">Dark</button>
   </div>
-  <figure class="viz viz-hero" data-viz="consensusHero">
-    <figcaption>Figure 00 — Interactive Consensus &amp; Network Partition Arena: Trigger split-brain network partitions between [Node-A, Node-B] and [Node-C, Node-D, Node-E], kill active leaders, and observe majority quorum dynamics and partition healing.</figcaption>
-  </figure>
-</section>
+</div>
+
+<header class="masthead">
+  <div class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Interactive Systems Field Guide</p>
+      <h1>Distributed Systems, Node by Node</h1>
+      <p class="lede">Synthesizing Maarten van Steen, Andrew Tanenbaum, Nancy Lynch, Martin Kleppmann, and seminal systems papers into an explorable visual guide. From physical clock drift and vector clocks to Multi-Paxos (HDFS QJM), Raft consensus, Byzantine fault tolerance, and Google Spanner TrueTime.</p>
+        <div class="hero-meta" aria-label="Guide overview">
+          <span class="hero-pill">4 Parts</span>
+          <span class="hero-pill">16 Chapters</span>
+          <span class="hero-pill">17 Live Simulators</span>
+        </div>
+      <p class="hero-hint">↓ Scroll through the curriculum or test the live Distributed Consensus &amp; Network Partition Arena below.</p>
+    </div>
+    <figure class="viz viz-hero" data-viz="consensusHero">
+      <figcaption>Interactive Consensus &amp; Network Partition Arena: Trigger split-brain network partitions between [Node-A, Node-B] and [Node-C, Node-D, Node-E], kill active leaders, and observe majority quorum dynamics and partition healing.</figcaption>
+    </figure>
+  </div>
+</header>
 
 <div class="layout">
   <nav class="toc" aria-label="Table of contents">
@@ -96,7 +116,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-1">
       <span class="part-label">Part I</span>
-      <h2>Time, Ordering &amp; Global State</h2>
+      <h2 class="part-title">Time, Ordering &amp; Global State</h2>
       <p class="part-desc">In an asynchronous network, there is no shared physical clock and no global shared memory. This part explores clock drift physics, logical clocks, vector clocks, and non-blocking distributed snapshot algorithms.</p>
     </header>
 
@@ -109,7 +129,7 @@
         <strong>The TrueTime Guarantee:</strong> If transaction $T_1$ commits before $T_2$ begins in real physical time, then $s_1 < s_2$ where $s$ is the TrueTime commit timestamp.
       </div>
       <figure class="viz" data-viz="trueTimeSkew">
-        <figcaption>Figure 01 — TrueTime Uncertainty Interval Stepper: Adjust uncertainty bounds $\epsilon$ and observe how TrueTime brackets physical real time.</figcaption>
+        <figcaption>TrueTime Uncertainty Interval Stepper: Adjust uncertainty bounds $\epsilon$ and observe how TrueTime brackets physical real time.</figcaption>
       </figure>
     </section>
 
@@ -119,7 +139,7 @@
       <h3>Logical Clocks &amp; Lamport Timestamps</h3>
       <p>In his seminal 1978 paper, Leslie Lamport proved that physical clocks are unnecessary to establish causal ordering. The <strong>Happens-Before</strong> relation ($\to$) defines: (1) events in the same process occur in order; (2) message sending happens before message receipt; (3) transitivity. Lamport timestamps update via $L(e) = \max(L_{\text{local}}, L_{\text{msg}}) + 1$.</p>
       <figure class="viz" data-viz="lamportClocks">
-        <figcaption>Figure 02 — Lamport Logical Clocks Message DAG: Dispatch local events and inter-process messages; watch scalar timestamps update deterministically.</figcaption>
+        <figcaption>Lamport Logical Clocks Message DAG: Dispatch local events and inter-process messages; watch scalar timestamps update deterministically.</figcaption>
       </figure>
     </section>
 
@@ -129,7 +149,7 @@
       <h3>Vector Clocks &amp; Causal Consistency</h3>
       <p>While Lamport timestamps guarantee that $a \to b \implies L(a) < L(b)$, the converse is <em>false</em> (two events with $L(a) < L(b)$ may be concurrent). <strong>Vector Clocks</strong> maintain an array of size $N$, allowing nodes to mathematically distinguish causal predecessors from concurrent sibling conflicts ($V_A \not\le V_B \land V_B \not\le V_A$).</p>
       <figure class="viz" data-viz="vectorClocks">
-        <figcaption>Figure 03 — Vector Clock Concurrent Conflict Detector: Perform local increments and cross-node syncs; detect concurrent sibling conflicts in real time.</figcaption>
+        <figcaption>Vector Clock Concurrent Conflict Detector: Perform local increments and cross-node syncs; detect concurrent sibling conflicts in real time.</figcaption>
       </figure>
     </section>
 
@@ -139,7 +159,7 @@
       <h3>Global State &amp; Chandy-Lamport Snapshots</h3>
       <p>Capturing the global state of a distributed system without pausing execution requires finding a <strong>Consistent Cut</strong>. The Chandy-Lamport algorithm propagates special <em>Marker</em> tokens through FIFO communication channels, recording local process states and capturing in-flight channel messages.</p>
       <figure class="viz" data-viz="chandyLamport">
-        <figcaption>Figure 04 — Chandy-Lamport Distributed Snapshot: Initiate snapshots, propagate markers through in-flight channels, and verify global state preservation.</figcaption>
+        <figcaption>Chandy-Lamport Distributed Snapshot: Initiate snapshots, propagate markers through in-flight channels, and verify global state preservation.</figcaption>
       </figure>
     </section>
 
@@ -149,7 +169,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-2">
       <span class="part-label">Part II</span>
-      <h2>Failure Detection, Membership &amp; Coordination</h2>
+      <h2 class="part-title">Failure Detection, Membership &amp; Coordination</h2>
       <p class="part-desc">Determining whether a remote machine has crashed or is merely experiencing a temporary network delay is a fundamental challenge. This section covers accrual failure detection, epidemic gossip meshes, and distributed coordination algorithms.</p>
     </header>
 
@@ -159,7 +179,7 @@
       <h3>Unreliable Failure Detectors &amp; Φ-Accrual</h3>
       <p>Binary heartbeat timeouts (e.g. 5 seconds) trigger false failovers during transient garbage collection pauses or network congestion. The <strong>$\Phi$-Accrual Failure Detector</strong> outputs a continuous suspicion scale $\Phi = -\log_{10}(P_{\text{later}}(t - t_{\text{last}}))$ based on a sliding window of historical heartbeat intervals.</p>
       <figure class="viz" data-viz="phiFailureDetector">
-        <figcaption>Figure 05 — Φ-Accrual Failure Detector: Adjust heartbeat silence duration and threshold $\Phi$ to inspect probabilistic crash suspicion curves.</figcaption>
+        <figcaption>Φ-Accrual Failure Detector: Adjust heartbeat silence duration and threshold $\Phi$ to inspect probabilistic crash suspicion curves.</figcaption>
       </figure>
     </section>
 
@@ -169,7 +189,7 @@
       <h3>Gossip Protocols &amp; The SWIM Membership Mesh</h3>
       <p>Traditional heartbeat broadcasts generate $\mathcal{O}(N^2)$ network messages, collapsing large clusters. The <strong>SWIM</strong> protocol achieves $\mathcal{O}(1)$ message overhead per node using randomized direct pings and multi-hop indirect <code>ping-req</code> probes to eliminate false positives.</p>
       <figure class="viz" data-viz="swimGossip">
-        <figcaption>Figure 06 — SWIM Gossip Protocol Simulator: Crash node instances, trigger indirect multi-hop ping-req probes, and observe epidemic failure dissemination.</figcaption>
+        <figcaption>SWIM Gossip Protocol Simulator: Crash node instances, trigger indirect multi-hop ping-req probes, and observe epidemic failure dissemination.</figcaption>
       </figure>
     </section>
 
@@ -179,7 +199,7 @@
       <h3>Distributed Mutual Exclusion: Ricart-Agrawala</h3>
       <p>Contending for a shared critical section across network nodes can be resolved without a central coordinator. The <strong>Ricart-Agrawala</strong> algorithm exchanges $2(N - 1)$ timestamped REQUEST and OK messages, prioritizing nodes with lower Lamport timestamps.</p>
       <figure class="viz" data-viz="ricartAgrawala">
-        <figcaption>Figure 07 — Ricart-Agrawala Distributed Lock Contest: Simulate concurrent lock acquisition requests and observe deferred message queueing.</figcaption>
+        <figcaption>Ricart-Agrawala Distributed Lock Contest: Simulate concurrent lock acquisition requests and observe deferred message queueing.</figcaption>
       </figure>
     </section>
 
@@ -189,7 +209,7 @@
       <h3>Leader Election Algorithms: Bully vs. Ring</h3>
       <p>When a coordinator crashes, surviving nodes must elect a replacement. The <strong>Bully Algorithm</strong> allows higher-ranked nodes to assert dominance via $\mathcal{O}(N^2)$ broadcasts. The <strong>Chang-Roberts Ring Algorithm</strong> circulates election tokens unidirectionally in $\mathcal{O}(N \log N)$ average messages.</p>
       <figure class="viz" data-viz="bullyElection">
-        <figcaption>Figure 08 — Bully vs. Ring Election Stepper: Crash the active leader and watch election messages propagate to select the highest-ranked survivor.</figcaption>
+        <figcaption>Bully vs. Ring Election Stepper: Crash the active leader and watch election messages propagate to select the highest-ranked survivor.</figcaption>
       </figure>
     </section>
 
@@ -199,7 +219,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-3">
       <span class="part-label">Part III</span>
-      <h2>Consensus &amp; Fault Tolerance</h2>
+      <h2 class="part-title">Consensus &amp; Fault Tolerance</h2>
       <p class="part-desc">Reaching agreement across unreliable nodes forms the backbone of distributed state machines. This part examines FLP impossibility, Classical Multi-Paxos (HDFS QJM), Raft log replication, and Byzantine Fault Tolerance.</p>
     </header>
 
@@ -212,7 +232,7 @@
         <strong>The Bivalent State:</strong> An adversary can perpetually delay network messages to prevent a bivalent configuration (where both 0 and 1 are reachable) from collapsing into a decided univalent state.
       </div>
       <figure class="viz" data-viz="flpImpossibility">
-        <figcaption>Figure 09 — FLP Impossibility State Machine: Observe how an asynchronous scheduling adversary maintains bivalent indecision indefinitely.</figcaption>
+        <figcaption>FLP Impossibility State Machine: Observe how an asynchronous scheduling adversary maintains bivalent indecision indefinitely.</figcaption>
       </figure>
     </section>
 
@@ -222,7 +242,7 @@
       <h3>Classical Paxos: Multi-Paxos &amp; HDFS QJM</h3>
       <p>Leslie Lamport's <strong>Paxos</strong> protocol guarantees safety under arbitrary asynchronous delays. In high-throughput systems like the <strong>HDFS Quorum Journal Manager (QJM)</strong>, Multi-Paxos amortizes Phase 1 (Prepare/Promise) across a stable leader, committing edits in Phase 2 (Accept/Accepted) with majority quorum acknowledgments.</p>
       <figure class="viz" data-viz="multiPaxos">
-        <figcaption>Figure 10 — Multi-Paxos &amp; HDFS QJM Simulator: Step through Prepare and Accept phases across JournalNodes with monotonic ballot numbers.</figcaption>
+        <figcaption>Multi-Paxos &amp; HDFS QJM Simulator: Step through Prepare and Accept phases across JournalNodes with monotonic ballot numbers.</figcaption>
       </figure>
     </section>
 
@@ -232,7 +252,7 @@
       <h3>The Raft Protocol: Log Matching &amp; Safety</h3>
       <p>Raft decomposes distributed consensus into understandable modules: randomized election timeouts, strict term numbers, and leader-driven log replication. The <strong>Log Matching Property</strong> guarantees that if two logs contain an entry with the same index and term, all preceding entries are identical.</p>
       <figure class="viz" data-viz="raftDeepDive">
-        <figcaption>Figure 11 — Raft Log Matching Stepper: Append client writes, observe quorum commitments, and execute log rollback truncation upon leader transitions.</figcaption>
+        <figcaption>Raft Log Matching Stepper: Append client writes, observe quorum commitments, and execute log rollback truncation upon leader transitions.</figcaption>
       </figure>
     </section>
 
@@ -242,7 +262,7 @@
       <h3>Byzantine Fault Tolerance: The PBFT Protocol</h3>
       <p>While Crash Fault Tolerant (CFT) protocols tolerate fail-stop nodes, <strong>Byzantine Fault Tolerant (BFT)</strong> systems tolerate malicious nodes that lie or forge conflicting messages. Miguel Castro and Barbara Liskov introduced PBFT, proving that $N \ge 3f + 1$ nodes are required to tolerate $f$ Byzantine traitors.</p>
       <figure class="viz" data-viz="pbftByzantine">
-        <figcaption>Figure 12 — PBFT 4-Node Byzantine Traitor Simulator: Step through Pre-Prepare, Prepare ($2f$), and Commit ($2f$) phases despite a lying traitor node.</figcaption>
+        <figcaption>PBFT 4-Node Byzantine Traitor Simulator: Step through Pre-Prepare, Prepare ($2f$), and Commit ($2f$) phases despite a lying traitor node.</figcaption>
       </figure>
     </section>
 
@@ -252,7 +272,7 @@
          ==================================================================== -->
     <header class="part-head" id="part-4">
       <span class="part-label">Part IV</span>
-      <h2>Replication &amp; Distributed Storage</h2>
+      <h2 class="part-title">Replication &amp; Distributed Storage</h2>
       <p class="part-desc">Applying consensus and replication to build durable, linearizable storage systems: primary-backup trade-offs, Dynamo read repair, atomic commit protocols, and Google Spanner TrueTime commit-wait.</p>
     </header>
 
@@ -262,7 +282,7 @@
       <h3>Replication Models: Synchronous vs. Asynchronous</h3>
       <p>Primary-backup architectures trade off write latency against data loss risk. <strong>Synchronous replication</strong> guarantees zero replication lag but blocks writes on the slowest backup. <strong>Asynchronous replication</strong> returns immediately but risks losing un-replicated write log entries during primary crashes.</p>
       <figure class="viz" data-viz="primaryBackup">
-        <figcaption>Figure 13 — Primary-Backup Replication Lag &amp; Failover: Write transactions and simulate primary crashes under asynchronous vs. synchronous modes.</figcaption>
+        <figcaption>Primary-Backup Replication Lag &amp; Failover: Write transactions and simulate primary crashes under asynchronous vs. synchronous modes.</figcaption>
       </figure>
     </section>
 
@@ -272,7 +292,7 @@
       <h3>Quorums, Read Repair &amp; Hinted Handoff</h3>
       <p>Leaderless systems (Amazon Dynamo, Apache Cassandra) maintain high write availability by accepting writes to healthy nodes and recording <strong>Hinted Handoffs</strong> for offline replicas. When client quorum reads detect inconsistent versions, <strong>Read Repair</strong> reconciles stale replicas in the background.</p>
       <figure class="viz" data-viz="readRepair">
-        <figcaption>Figure 14 — Read Repair &amp; Hinted Handoff Simulator: Execute quorum reads across stale replicas and watch anti-entropy background synchronization restore consistency.</figcaption>
+        <figcaption>Read Repair &amp; Hinted Handoff Simulator: Execute quorum reads across stale replicas and watch anti-entropy background synchronization restore consistency.</figcaption>
       </figure>
     </section>
 
@@ -282,7 +302,7 @@
       <h3>Distributed Commit: 2PC vs. Skeen's 3PC</h3>
       <p>Two-Phase Commit (2PC) guarantees all-or-nothing atomicity across databases but is a <em>blocking</em> protocol: if the coordinator crashes during the Prepared phase, cohorts hold row locks indefinitely. Dale Skeen's <strong>Three-Phase Commit (3PC)</strong> introduces a Pre-Commit phase to make commit decisions non-blocking under synchronous network bounds.</p>
       <figure class="viz" data-viz="twoPhaseVsThreePhase">
-        <figcaption>Figure 15 — 2PC vs. 3PC Coordinator Crash Recovery: Step through commit phases and observe how 3PC enables cohorts to safely complete transactions after coordinator failure.</figcaption>
+        <figcaption>2PC vs. 3PC Coordinator Crash Recovery: Step through commit phases and observe how 3PC enables cohorts to safely complete transactions after coordinator failure.</figcaption>
       </figure>
     </section>
 
@@ -292,7 +312,7 @@
       <h3>Modern Distributed Storage: Google Spanner &amp; TrueTime</h3>
       <p>Google Spanner achieves global external consistency (linearizability) across multi-continent datacenters using <strong>TrueTime Commit-Wait</strong>. Leaders pick commit timestamps equal to the upper bound of the current TrueTime uncertainty window and wait $2\epsilon$ before releasing locks, guaranteeing monotonically increasing commit timestamps globally.</p>
       <figure class="viz" data-viz="spannerCommitWait">
-        <figcaption>Figure 16 — Google Spanner Commit-Wait Engine: Execute transactions with TrueTime uncertainty intervals $\pm\epsilon$ and verify strict linearizability order.</figcaption>
+        <figcaption>Google Spanner Commit-Wait Engine: Execute transactions with TrueTime uncertainty intervals $\pm\epsilon$ and verify strict linearizability order.</figcaption>
       </figure>
     </section>
 
@@ -304,7 +324,7 @@
   <p>Curricular sources: Maarten van Steen, Andrew Tanenbaum, Nancy Lynch, Martin Kleppmann, Leslie Lamport.</p>
 </footer>
 
-<script src="../../shared/v1/core.js"></script>
+<script src="../../shared/v2/core.js"></script>
 <script src="assets/viz-time-ordering.js"></script>
 <script src="assets/viz-failure-consensus.js"></script>
 <script src="assets/viz-fault-storage.js"></script>

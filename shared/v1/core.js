@@ -128,26 +128,88 @@
     return b;
   };
 
-    OS.slider = (bar, o) => {
+  let controlIdSeq = 0;
+  const allocatedControlIds = new Map();
+
+  function isControlIdInUse(id, bar) {
+    const hasDomLookup = typeof document !== 'undefined' && typeof document.getElementById === 'function';
+    if (hasDomLookup && document.getElementById(id)) {
+      return true;
+    }
+    const prev = allocatedControlIds.get(id);
+    if (prev) {
+      if (!hasDomLookup || prev.isConnected || (bar && typeof bar.contains === 'function' && bar.contains(prev))) {
+        return true;
+      }
+      allocatedControlIds.delete(id);
+    }
+    return false;
+  }
+
+  function sanitizeControlId(rawId) {
+    if (rawId == null) return '';
+    return String(rawId).trim().replace(/\s+/g, '-');
+  }
+
+  function resolveControlId(kind, cfg, bar) {
+    const explicit = sanitizeControlId(cfg && cfg.id);
+    if (explicit) {
+      if (!isControlIdInUse(explicit, bar)) {
+        return explicit;
+      }
+      let suffix = 2;
+      let candidate = `${explicit}-${suffix}`;
+      while (isControlIdInUse(candidate, bar)) {
+        suffix += 1;
+        candidate = `${explicit}-${suffix}`;
+      }
+      return candidate;
+    }
+    const slug = String((cfg && cfg.label) || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32);
+    const prefix = slug ? `os-ctrl-${kind}-${slug}` : `os-ctrl-${kind}`;
+    let id;
+    do {
+      controlIdSeq += 1;
+      id = `${prefix}-${controlIdSeq}`;
+    } while (isControlIdInUse(id, bar));
+    return id;
+  }
+
+  OS.slider = (bar, o) => {
+    const cfg = o || {};
+    const id = resolveControlId('slider', cfg, bar);
+    const rawLabel = cfg.label != null ? String(cfg.label).trim() : '';
+    const lblText = rawLabel ? (String(cfg.label).endsWith(':') ? String(cfg.label) : String(cfg.label) + ':') : '';
     const wrap = OS.el("div", { class: "ctrl-slider slider" });
-    const lblText = o.label ? (o.label.endsWith(':') ? o.label : o.label + ':') : '';
-    const lab = OS.el("label", { for: o.id || "", text: lblText });
-    const inp = OS.el("input", {
+    const lab = OS.el("label", { for: id, text: lblText });
+    const inpAttrs = {
       type: "range",
-      id: o.id || "",
-      min: o.min,
-      max: o.max,
-      step: o.step || 1,
-      value: o.value
-    });
-    const out = OS.el("output", { for: o.id || "" });
-    const fmt = o.format || ((v) => v);
+      id: id,
+      min: cfg.min,
+      max: cfg.max,
+      step: cfg.step || 1,
+      value: cfg.value
+    };
+    if (!rawLabel) {
+      inpAttrs["aria-label"] =
+        (cfg.ariaLabel && String(cfg.ariaLabel).trim()) ||
+        (cfg["aria-label"] && String(cfg["aria-label"]).trim()) ||
+        "Slider control";
+    }
+    const inp = OS.el("input", inpAttrs);
+    allocatedControlIds.set(id, inp);
+    const out = OS.el("output", { for: id });
+    const fmt = cfg.format || ((v) => v);
     const update = () => { out.textContent = fmt(parseFloat(inp.value)); };
     const trigger = () => {
       update();
       const val = parseFloat(inp.value);
-      if (typeof o.onInput === "function") o.onInput(val);
-      if (typeof o.onChange === "function") o.onChange(val);
+      if (typeof cfg.onInput === "function") cfg.onInput(val);
+      if (typeof cfg.onChange === "function") cfg.onChange(val);
     };
     inp.addEventListener("input", trigger);
     inp.addEventListener("change", trigger);
@@ -193,7 +255,7 @@
     return { set };
   };
 
-    OS.select = function (bar, o, opts, cb) {
+  OS.select = function (bar, o, opts, cb) {
     if (typeof o === "string") {
       o = {
         label: o,
@@ -202,14 +264,25 @@
         value: opts && opts[0] ? opts[0].value : undefined
       };
     }
+    const cfg = o || {};
+    const id = resolveControlId('select', cfg, bar);
+    const rawLabel = cfg.label != null ? String(cfg.label).trim() : '';
     const wrap = OS.el("span", { class: "ctrl-select select" });
-    const lab = OS.el("label", { for: o.id || "", text: o.label || "" });
-    const sel = OS.el("select", { id: o.id || "" });
-    (o.options || []).forEach((opt) => sel.appendChild(OS.el("option", { value: opt.value, text: opt.label })));
-    if (o.value !== undefined) sel.value = o.value;
+    const lab = OS.el("label", { for: id, text: rawLabel ? String(cfg.label) : "" });
+    const selAttrs = { id: id };
+    if (!rawLabel) {
+      selAttrs["aria-label"] =
+        (cfg.ariaLabel && String(cfg.ariaLabel).trim()) ||
+        (cfg["aria-label"] && String(cfg["aria-label"]).trim()) ||
+        "Select option";
+    }
+    const sel = OS.el("select", selAttrs);
+    allocatedControlIds.set(id, sel);
+    (cfg.options || []).forEach((opt) => sel.appendChild(OS.el("option", { value: opt.value, text: opt.label })));
+    if (cfg.value !== undefined) sel.value = cfg.value;
     const trigger = () => {
-      if (typeof o.onChange === "function") o.onChange(sel.value);
-      if (typeof o.onInput === "function") o.onInput(sel.value);
+      if (typeof cfg.onChange === "function") cfg.onChange(sel.value);
+      if (typeof cfg.onInput === "function") cfg.onInput(sel.value);
     };
     sel.addEventListener("change", trigger);
     wrap.append(lab, sel);
@@ -317,9 +390,50 @@
       });
     }
 
-    // 3. Setup Scrollspy for Table of Contents
+    // 3. Setup Table of Contents (Mobile Collapse + Scrollspy)
     const chapters = document.querySelectorAll('.chapter, .part-head');
+    const tocDetails = document.querySelector('.toc-details');
     const tocLinks = document.querySelectorAll('.toc-list a');
+
+    if (tocDetails) {
+      const mobileTocMq = window.matchMedia('(max-width: 980px)');
+      let userOpenedMobileToc = false;
+
+      const syncTocOpen = (e) => {
+        tocDetails.open = e.matches ? userOpenedMobileToc : true;
+      };
+      syncTocOpen(mobileTocMq);
+
+      tocDetails.addEventListener('toggle', () => {
+        if (mobileTocMq.matches) {
+          userOpenedMobileToc = tocDetails.open;
+        }
+      });
+
+      if (typeof mobileTocMq.addEventListener === 'function') {
+        mobileTocMq.addEventListener('change', syncTocOpen);
+      } else if (typeof mobileTocMq.addListener === 'function') {
+        mobileTocMq.addListener(syncTocOpen);
+      }
+
+      const summary = tocDetails.querySelector(':scope > summary');
+      if (summary && tocLinks.length && !summary.querySelector('.toc-count')) {
+        const countEl = OS.el('span', {
+          class: 'toc-count',
+          text: `${tocLinks.length} chapter${tocLinks.length === 1 ? '' : 's'}`
+        });
+        summary.appendChild(countEl);
+      }
+
+      tocLinks.forEach((link) => {
+        link.addEventListener('click', () => {
+          if (mobileTocMq.matches) {
+            userOpenedMobileToc = false;
+            tocDetails.open = false;
+          }
+        });
+      });
+    }
 
     if ('IntersectionObserver' in window && chapters.length && tocLinks.length) {
       const observer = new IntersectionObserver((entries) => {

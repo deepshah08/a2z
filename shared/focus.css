@@ -1,0 +1,115 @@
+/* ==========================================================================
+   Shared Dual-Ring Focus System (WCAG 2.2 SC 2.4.7, SC 1.4.11, C40, G149)
+   Loaded across v1 guides, v2 guides, hub navigation, and root index.html.
+   ========================================================================== */
+
+:root {
+  --focus-ring-outer: #2563eb;
+  --focus-ring-inner: #ffffff;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --focus-ring-outer: #b4c5ff;
+    --focus-ring-inner: #0d1016;
+  }
+}
+
+:root[data-theme="dark"] {
+  --focus-ring-outer: #b4c5ff;
+  --focus-ring-inner: #0d1016;
+}
+
+/* Zero-specificity Technique C40 two-color focus baseline */
+:where(:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
+/* Prevent clipping of the 4px dual ring inside overflow-x: auto segmented tracks */
+.seg-track {
+  padding: 5px;
+}
+
+/* Dedicated clipping-safe and stacking-safe dual-ring focus rules */
+.btn:focus-visible,
+.btn:is(:hover, :active):focus-visible,
+.btn.primary:focus-visible,
+.btn.primary:is(:hover, :active):focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
+.seg-track button:focus-visible,
+.seg .btn:focus-visible,
+.ctrl-segmented button:focus-visible,
+.seg-track button[aria-pressed="true"]:focus-visible,
+.seg .btn[aria-pressed="true"]:focus-visible,
+.ctrl-segmented button[aria-pressed="true"]:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
+.ctrl-select select:focus-visible,
+.select select:focus-visible {
+  border-radius: 4px;
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
+.a2z-hub-brand:focus-visible,
+.a2z-hub-link:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
+.theme-btn:focus-visible,
+.cat-btn:focus-visible,
+.search-input:focus-visible,
+.topic-card:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
+/* Windows High Contrast / Forced Colors preservation */
+@media (forced-colors: active) {
+  :where(:focus-visible),
+  .btn:focus-visible,
+  .btn:is(:hover, :active):focus-visible,
+  .btn.primary:focus-visible,
+  .btn.primary:is(:hover, :active):focus-visible,
+  .seg-track button:focus-visible,
+  .seg .btn:focus-visible,
+  .ctrl-segmented button:focus-visible,
+  .seg-track button[aria-pressed="true"]:focus-visible,
+  .seg .btn[aria-pressed="true"]:focus-visible,
+  .ctrl-segmented button[aria-pressed="true"]:focus-visible,
+  .ctrl-select select:focus-visible,
+  .select select:focus-visible,
+  .a2z-hub-brand:focus-visible,
+  .a2z-hub-link:focus-visible,
+  .theme-btn:focus-visible,
+  .cat-btn:focus-visible,
+  .search-input:focus-visible,
+  .topic-card:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}
