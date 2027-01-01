@@ -6,6 +6,7 @@ segmented control state, and mobile responsiveness (iPhone 15 & Pixel 9 Pro XL)
 under headless Chrome / Chromium.
 """
 
+import argparse
 import os
 import sys
 import shutil
@@ -116,6 +117,11 @@ def audit_control_accessibility(rendered_html):
     return len(parser.controls), len(parser.outputs), errors
 
 def find_chrome():
+    env_chrome = os.environ.get("CHROME_BIN", "").strip()
+    if env_chrome:
+        if os.path.exists(env_chrome):
+            return env_chrome
+        return shutil.which(env_chrome)
     candidates = [
         '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
         '/Applications/Chromium.app/Contents/MacOS/Chromium',
@@ -224,7 +230,7 @@ def resolve_target_pages(repo_dir, cli_args):
     return [os.path.join(repo_dir, "index.html")]
 
 
-def audit_page(chrome, html_path):
+def audit_page(chrome, html_path, strict=False):
     if not os.path.exists(html_path):
         print(f"❌ Error: HTML file not found at {html_path}")
         return False
@@ -309,7 +315,9 @@ def audit_page(chrome, html_path):
     print(f"  ✅ Control Accessibility: {ctrl_count} controls and {out_count} outputs verified with unique IDs and valid labels")
 
     # Audit 6: Pixel Rasterization & Layout Render Check
-    screenshot_path = "/tmp/e2e-audit-render.png"
+    tmp_shot = tempfile.NamedTemporaryFile(prefix="e2e-audit-", suffix=".png", delete=False)
+    screenshot_path = tmp_shot.name
+    tmp_shot.close()
     cmd_shot = [
         chrome,
         "--headless=new",
@@ -323,14 +331,27 @@ def audit_page(chrome, html_path):
         f"file://{html_path}"
     ]
     try:
-        subprocess.run(cmd_shot, capture_output=True, timeout=60)
-        if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 30000:
+        res_shot = subprocess.run(cmd_shot, capture_output=True, text=True, timeout=60)
+        if res_shot.returncode == 0 and os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 30000:
             file_size_kb = os.path.getsize(screenshot_path) // 1024
             print(f"  ✅ Pixel Rasterization: Compositor rendered 1200x900 viewport successfully ({file_size_kb} KB)")
         else:
-            print("⚠️ Warning: Screenshot render produced empty or truncated output.")
+            msg = "Screenshot render produced empty or truncated output."
+            if strict:
+                print(f"❌ FAIL: {msg}")
+                return False
+            print(f"⚠️ Warning: {msg}")
     except Exception as e:
+        if strict:
+            print(f"❌ FAIL: Screenshot render failed: {e}")
+            return False
         print(f"⚠️ Screenshot test skipped: {e}")
+    finally:
+        if os.path.exists(screenshot_path):
+            try:
+                os.unlink(screenshot_path)
+            except OSError:
+                pass
 
     # Audit 7: Mobile Viewport Audit (iPhone 15 - 393x852)
     if not check_mobile_viewport(chrome, html_path, 393, 852, "iPhone 15"):
@@ -344,14 +365,41 @@ def audit_page(chrome, html_path):
     return True
 
 
-def run_audit():
+def is_ci_environment():
+    return os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        description="Run headless Chrome E2E browser and visual quality audit."
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail strictly if headless Chrome is unavailable or screenshot rendering fails (enabled automatically when CI=true).",
+    )
+    parser.add_argument(
+        "pages",
+        nargs="*",
+        help="Optional HTML file paths to audit (defaults to all topics listed in topics.json).",
+    )
+    return parser.parse_args(argv)
+
+
+def run_audit(argv=None):
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    strict = args.strict or is_ci_environment()
+
     chrome = find_chrome()
     if not chrome:
+        if strict:
+            print("❌ FAIL: Headless Chrome/Chromium not found on host (strict/CI mode).")
+            return 1
         print("⚠️ Headless Chrome/Chromium not found on host. Skipping Stage 3 E2E test.")
         return 0
 
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    target_pages = resolve_target_pages(repo_dir, sys.argv[1:])
+    target_pages = resolve_target_pages(repo_dir, args.pages)
 
     print("\n======================================================")
     print("STAGE 3: HEADLESS CHROME E2E AUDIT & PIXEL RASTER")
@@ -361,7 +409,7 @@ def run_audit():
 
     failed_pages = []
     for html_path in target_pages:
-        if not audit_page(chrome, html_path):
+        if not audit_page(chrome, html_path, strict=strict):
             failed_pages.append(html_path)
 
     if failed_pages:
