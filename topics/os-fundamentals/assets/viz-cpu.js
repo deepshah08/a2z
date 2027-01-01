@@ -12,10 +12,10 @@
     let policy = 'RR';
     let quantum = 3;
     let processes = [
-      { id: 'P1', arrival: 0, burst: 7, color: OS.C.p0 },
-      { id: 'P2', arrival: 2, burst: 4, color: OS.C.p1 },
-      { id: 'P3', arrival: 4, burst: 2, color: OS.C.p2 },
-      { id: 'P4', arrival: 5, burst: 5, color: OS.C.p3 }
+      { id: 'P1', arrival: 0, burst: 7, color: 'var(--p0)' },
+      { id: 'P2', arrival: 2, burst: 4, color: 'var(--p1)' },
+      { id: 'P3', arrival: 4, burst: 2, color: 'var(--p2)' },
+      { id: 'P4', arrival: 5, burst: 5, color: 'var(--p3)' }
     ];
 
     const controls = OS.controls(host);
@@ -80,7 +80,7 @@
         });
 
         if (readyQueue.length === 0) {
-          timeline.push({ id: 'IDLE', color: OS.C.line, duration: 1 });
+          timeline.push({ id: 'IDLE', color: 'var(--line)', duration: 1 });
           time++;
           continue;
         }
@@ -170,7 +170,7 @@
         slice.style.width = `${pct}%`;
         slice.style.backgroundColor = item.color;
         if (item.id === 'IDLE') {
-          slice.style.color = OS.C.muted;
+          slice.style.color = 'var(--muted)';
           slice.style.background = 'repeating-linear-gradient(45deg, var(--sunk), var(--sunk) 6px, var(--line) 6px, var(--line) 12px)';
         }
         ganttBar.appendChild(slice);
