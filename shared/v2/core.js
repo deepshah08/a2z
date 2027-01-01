@@ -129,8 +129,43 @@
   };
 
   let controlIdSeq = 0;
-  function nextControlId(kind, label) {
-    const slug = String(label || '')
+  const allocatedControlIds = new Map();
+
+  function isControlIdInUse(id, bar) {
+    const hasDomLookup = typeof document !== 'undefined' && typeof document.getElementById === 'function';
+    if (hasDomLookup && document.getElementById(id)) {
+      return true;
+    }
+    const prev = allocatedControlIds.get(id);
+    if (prev) {
+      if (!hasDomLookup || prev.isConnected || (bar && typeof bar.contains === 'function' && bar.contains(prev))) {
+        return true;
+      }
+      allocatedControlIds.delete(id);
+    }
+    return false;
+  }
+
+  function sanitizeControlId(rawId) {
+    if (rawId == null) return '';
+    return String(rawId).trim().replace(/\s+/g, '-');
+  }
+
+  function resolveControlId(kind, cfg, bar) {
+    const explicit = sanitizeControlId(cfg && cfg.id);
+    if (explicit) {
+      if (!isControlIdInUse(explicit, bar)) {
+        return explicit;
+      }
+      let suffix = 2;
+      let candidate = `${explicit}-${suffix}`;
+      while (isControlIdInUse(candidate, bar)) {
+        suffix += 1;
+        candidate = `${explicit}-${suffix}`;
+      }
+      return candidate;
+    }
+    const slug = String((cfg && cfg.label) || '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
@@ -140,13 +175,13 @@
     do {
       controlIdSeq += 1;
       id = `${prefix}-${controlIdSeq}`;
-    } while (document.getElementById(id));
+    } while (isControlIdInUse(id, bar));
     return id;
   }
 
   OS.slider = (bar, o) => {
     const cfg = o || {};
-    const id = (cfg.id && String(cfg.id).trim()) || nextControlId('slider', cfg.label);
+    const id = resolveControlId('slider', cfg, bar);
     const rawLabel = cfg.label != null ? String(cfg.label).trim() : '';
     const lblText = rawLabel ? (String(cfg.label).endsWith(':') ? String(cfg.label) : String(cfg.label) + ':') : '';
     const wrap = OS.el("div", { class: "ctrl-slider slider" });
@@ -166,6 +201,7 @@
         "Slider control";
     }
     const inp = OS.el("input", inpAttrs);
+    allocatedControlIds.set(id, inp);
     const out = OS.el("output", { for: id });
     const fmt = cfg.format || ((v) => v);
     const update = () => { out.textContent = fmt(parseFloat(inp.value)); };
@@ -229,7 +265,7 @@
       };
     }
     const cfg = o || {};
-    const id = (cfg.id && String(cfg.id).trim()) || nextControlId('select', cfg.label);
+    const id = resolveControlId('select', cfg, bar);
     const rawLabel = cfg.label != null ? String(cfg.label).trim() : '';
     const wrap = OS.el("span", { class: "ctrl-select select" });
     const lab = OS.el("label", { for: id, text: rawLabel ? String(cfg.label) : "" });
@@ -241,6 +277,7 @@
         "Select option";
     }
     const sel = OS.el("select", selAttrs);
+    allocatedControlIds.set(id, sel);
     (cfg.options || []).forEach((opt) => sel.appendChild(OS.el("option", { value: opt.value, text: opt.label })));
     if (cfg.value !== undefined) sel.value = cfg.value;
     const trigger = () => {

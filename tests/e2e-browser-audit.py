@@ -90,6 +90,9 @@ def audit_control_accessibility(rendered_html):
             errors.append(f"<{tag}> #{idx} is missing a non-empty id attribute")
             continue
 
+        if any(ch.isspace() for ch in ctrl_id):
+            errors.append(f"<{tag} id=\"{ctrl_id}\"> contains whitespace in id attribute")
+
         if parser.id_counts.get(ctrl_id, 0) > 1:
             errors.append(f"<{tag} id=\"{ctrl_id}\"> has a duplicate id in the document")
 
