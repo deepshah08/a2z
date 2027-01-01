@@ -3,12 +3,73 @@
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
 import json
 import pathlib
 import re
 import sys
+from urllib.parse import urlparse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+SRI_RE = re.compile(
+    r"^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}"
+    r"(?:\s+sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2})*$"
+)
+CDN_STYLESHEET_HOSTS = {
+    "cdn.jsdelivr.net",
+    "cdnjs.cloudflare.com",
+    "unpkg.com",
+}
+
+
+class _ExternalAssetSRIParser(HTMLParser):
+    """Collects external <script> and CDN <link rel="stylesheet"> tags."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.checked_tags: list[tuple[str, str, dict[str, str]]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        if tag_l not in ("script", "link"):
+            return
+        attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        if tag_l == "script":
+            src = attr_map.get("src", "").strip()
+            if src.startswith(("https://", "http://", "//")):
+                self.checked_tags.append(("script", src, attr_map))
+        elif tag_l == "link":
+            rel_tokens = {tok.lower() for tok in attr_map.get("rel", "").split()}
+            href = attr_map.get("href", "").strip()
+            if "stylesheet" in rel_tokens and href.startswith(("https://", "http://", "//")):
+                parsed = urlparse("https:" + href if href.startswith("//") else href)
+                if (parsed.hostname or "").lower() in CDN_STYLESHEET_HOSTS:
+                    self.checked_tags.append(("link", href, attr_map))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+
+
+def check_external_sri(html: str, label: str) -> list[str]:
+    """Fail if any external <script> or CDN stylesheet <link> lacks valid SRI or crossorigin."""
+    parser = _ExternalAssetSRIParser()
+    parser.feed(html)
+    parser.close()
+
+    errors: list[str] = []
+    for tag, url, attr_map in parser.checked_tags:
+        integrity = attr_map.get("integrity", "").strip()
+        crossorigin = attr_map.get("crossorigin", "").strip().lower()
+        if not integrity:
+            errors.append(f"MISSING SRI INTEGRITY on external <{tag}> in {label}: {url}")
+        elif not SRI_RE.match(integrity):
+            errors.append(f"INVALID SRI INTEGRITY on external <{tag}> in {label}: {url} ({integrity!r})")
+        if crossorigin != "anonymous":
+            errors.append(
+                f'MISSING crossorigin="anonymous" on external <{tag}> in {label}: {url}'
+            )
+    return errors
 
 
 def is_local_ref(url: str) -> bool:
@@ -42,6 +103,9 @@ def main() -> int:
             target = (page.parent / clean).resolve()
             if not target.exists():
                 errors.append(f"BROKEN {attr} in {rel}: {val}")
+
+        # Check SRI integrity & crossorigin="anonymous" on external scripts and CDN stylesheets
+        errors.extend(check_external_sri(html, str(rel)))
 
         # Check unified navbar presence & links to all topics
         if "a2z-hub-nav" not in html:
@@ -170,6 +234,14 @@ def main() -> int:
             chs = chapter_index.get(expected_slug, [])
             if not any(ql in f"{c[2]} {c[3] if len(c) > 3 else ''}".lower() for c in chs):
                 errors.append(f"MISSING CHAPTER MATCH: '{query}' did not match any chapter in {expected_slug}")
+
+    # Check SRI integrity & crossorigin="anonymous" on scaffold HTML template
+    scaffold_path = ROOT / "pipeline" / "scaffold.js"
+    if scaffold_path.exists():
+        scaffold_text = scaffold_path.read_text(encoding="utf-8")
+        tpl_match = re.search(r"<!DOCTYPE html>.*?</html>", scaffold_text, re.S | re.I)
+        if tpl_match:
+            errors.extend(check_external_sri(tpl_match.group(0), "pipeline/scaffold.js"))
 
     if errors:
         print(f"FAIL ({len(errors)} error(s)):")
