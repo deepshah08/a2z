@@ -35,6 +35,17 @@
 }
 
 /* Dedicated clipping-safe and stacking-safe dual-ring focus rules */
+.btn:focus-visible,
+.btn:is(:hover, :active):focus-visible,
+.btn.primary:focus-visible,
+.btn.primary:is(:hover, :active):focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
+}
+
 .seg-track button:focus-visible,
 .seg .btn:focus-visible,
 .ctrl-segmented button:focus-visible,
@@ -79,6 +90,10 @@
 /* Windows High Contrast / Forced Colors preservation */
 @media (forced-colors: active) {
   :where(:focus-visible),
+  .btn:focus-visible,
+  .btn:is(:hover, :active):focus-visible,
+  .btn.primary:focus-visible,
+  .btn.primary:is(:hover, :active):focus-visible,
   .seg-track button:focus-visible,
   .seg .btn:focus-visible,
   .ctrl-segmented button:focus-visible,
