@@ -210,11 +210,15 @@ def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
     idx_path = ROOT / "topics" / topic["slug"] / "index.html"
     content = idx_path.read_text(encoding="utf-8")
 
-    # 1. Ensure shared/hub-nav.css link in <head>
-    css_tag = f'{CSS_MARKER}\n  <link rel="stylesheet" href="../../shared/hub-nav.css">'
+    # 1. Ensure shared/hub-nav.css and shared/focus.css links in <head>
+    css_tag = (
+        f'{CSS_MARKER}\n'
+        f'  <link rel="stylesheet" href="../../shared/hub-nav.css">\n'
+        f'  <link rel="stylesheet" href="../../shared/focus.css">'
+    )
     if CSS_MARKER in content:
         content = re.sub(
-            rf"{re.escape(CSS_MARKER)}\s*<link[^>]*hub-nav\.css[^>]*>",
+            rf"{re.escape(CSS_MARKER)}\s*<link[^>]*hub-nav\.css[^>]*>(?:\s*<link[^>]*focus\.css[^>]*>)?",
             css_tag,
             content,
             count=1,
@@ -334,6 +338,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="shared/hub-nav.css">
+  <link rel="stylesheet" href="shared/focus.css">
   <meta name="color-scheme" content="light dark">
   <script>
   {{
