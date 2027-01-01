@@ -3,69 +3,167 @@
 
 from __future__ import annotations
 
+import argparse
+import base64
+import binascii
+import hashlib
 from html.parser import HTMLParser
 import json
 import pathlib
 import re
 import sys
+from urllib.error import URLError
 from urllib.parse import urlparse
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-SRI_RE = re.compile(
-    r"^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}"
-    r"(?:\s+sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2})*$"
-)
-CDN_STYLESHEET_HOSTS = {
+SRI_TOKEN_RE = re.compile(r"^(sha256|sha384|sha512)-([A-Za-z0-9+/]+={0,2})$")
+SRI_DIGEST_BYTES: dict[str, int] = {
+    "sha256": 32,
+    "sha384": 48,
+    "sha512": 64,
+}
+STATIC_CDN_HOSTS = {
     "cdn.jsdelivr.net",
     "cdnjs.cloudflare.com",
     "unpkg.com",
 }
+PINNED_CDN_SRI: dict[str, str] = {
+    "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css": (
+        "sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+"
+    ),
+    "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js": (
+        "sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg"
+    ),
+    "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js": (
+        "sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk"
+    ),
+}
+
+
+def parse_sri_tokens(integrity: str) -> tuple[list[tuple[str, bytes]], list[str]]:
+    """Parse and strictly validate SRI tokens (algorithm, canonical base64, digest byte length)."""
+    tokens = integrity.split()
+    if not tokens:
+        return [], ["empty integrity attribute"]
+
+    parsed: list[tuple[str, bytes]] = []
+    errors: list[str] = []
+    for token in tokens:
+        match = SRI_TOKEN_RE.match(token)
+        if not match:
+            errors.append(f"invalid SRI token syntax: {token!r}")
+            continue
+        algo, b64_digest = match.group(1), match.group(2)
+        try:
+            raw_digest = base64.b64decode(b64_digest, validate=True)
+        except (binascii.Error, ValueError):
+            errors.append(f"invalid base64 in SRI token: {token!r}")
+            continue
+        if base64.b64encode(raw_digest).decode("ascii") != b64_digest:
+            errors.append(f"non-canonical base64 in SRI token: {token!r}")
+            continue
+        expected_len = SRI_DIGEST_BYTES[algo]
+        if len(raw_digest) != expected_len:
+            errors.append(
+                f"invalid {algo} digest length ({len(raw_digest)} bytes, expected {expected_len}): {token!r}"
+            )
+            continue
+        parsed.append((algo, raw_digest))
+    return parsed, errors
 
 
 class _ExternalAssetSRIParser(HTMLParser):
-    """Collects external <script> and CDN <link rel="stylesheet"> tags."""
+    """Collects static CDN <script>/<link rel='stylesheet'> tags and any external tag declaring integrity."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.checked_tags: list[tuple[str, str, dict[str, str]]] = []
+        self.checked_tags: list[tuple[str, str, dict[str, str], bool]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag_l = tag.lower()
         if tag_l not in ("script", "link"):
             return
         attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        has_integrity = bool(attr_map.get("integrity", "").strip())
         if tag_l == "script":
             src = attr_map.get("src", "").strip()
             if src.startswith(("https://", "http://", "//")):
-                self.checked_tags.append(("script", src, attr_map))
+                parsed = urlparse("https:" + src if src.startswith("//") else src)
+                is_static_cdn = (parsed.hostname or "").lower() in STATIC_CDN_HOSTS
+                if is_static_cdn or has_integrity:
+                    self.checked_tags.append(("script", src, attr_map, is_static_cdn))
         elif tag_l == "link":
             rel_tokens = {tok.lower() for tok in attr_map.get("rel", "").split()}
             href = attr_map.get("href", "").strip()
             if "stylesheet" in rel_tokens and href.startswith(("https://", "http://", "//")):
                 parsed = urlparse("https:" + href if href.startswith("//") else href)
-                if (parsed.hostname or "").lower() in CDN_STYLESHEET_HOSTS:
-                    self.checked_tags.append(("link", href, attr_map))
+                is_static_cdn = (parsed.hostname or "").lower() in STATIC_CDN_HOSTS
+                if is_static_cdn or has_integrity:
+                    self.checked_tags.append(("link", href, attr_map, is_static_cdn))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
 
 
-def check_external_sri(html: str, label: str) -> list[str]:
-    """Fail if any external <script> or CDN stylesheet <link> lacks valid SRI or crossorigin."""
+def _fetch_cdn_bytes(url: str, cache: dict[str, bytes]) -> bytes:
+    if url not in cache:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            cache[url] = resp.read()
+    return cache[url]
+
+
+def check_external_sri(
+    html: str,
+    label: str,
+    *,
+    verify_cdn: bool = False,
+    _cdn_cache: dict[str, bytes] | None = None,
+) -> list[str]:
+    """Validate SRI hashes and crossorigin='anonymous' on static CDN assets and integrity-bearing external tags."""
     parser = _ExternalAssetSRIParser()
     parser.feed(html)
     parser.close()
 
+    cdn_cache = _cdn_cache if _cdn_cache is not None else {}
     errors: list[str] = []
-    for tag, url, attr_map in parser.checked_tags:
+    for tag, url, attr_map, require_sri in parser.checked_tags:
         integrity = attr_map.get("integrity", "").strip()
         crossorigin = attr_map.get("crossorigin", "").strip().lower()
         if not integrity:
-            errors.append(f"MISSING SRI INTEGRITY on external <{tag}> in {label}: {url}")
-        elif not SRI_RE.match(integrity):
-            errors.append(f"INVALID SRI INTEGRITY on external <{tag}> in {label}: {url} ({integrity!r})")
-        if crossorigin != "anonymous":
+            if require_sri:
+                errors.append(f"MISSING SRI INTEGRITY on external <{tag}> in {label}: {url}")
+        else:
+            parsed_tokens, token_errors = parse_sri_tokens(integrity)
+            for err in token_errors:
+                errors.append(f"INVALID SRI INTEGRITY on external <{tag}> in {label}: {url} ({err})")
+            if not token_errors:
+                norm_url = "https:" + url if url.startswith("//") else url
+                pinned = PINNED_CDN_SRI.get(norm_url)
+                if pinned and pinned not in integrity.split():
+                    errors.append(
+                        f"SRI DIGEST MISMATCH on external <{tag}> in {label}: {url} "
+                        f"(expected {pinned!r}, got {integrity!r})"
+                    )
+                if verify_cdn:
+                    try:
+                        body = _fetch_cdn_bytes(norm_url, cdn_cache)
+                    except (URLError, OSError) as exc:
+                        errors.append(
+                            f"CDN FETCH FAILED for <{tag}> in {label}: {url} ({exc})"
+                        )
+                    else:
+                        for algo, raw_digest in parsed_tokens:
+                            actual_digest = hashlib.new(algo, body).digest()
+                            if actual_digest != raw_digest:
+                                actual_sri = f"{algo}-{base64.b64encode(actual_digest).decode('ascii')}"
+                                declared_sri = f"{algo}-{base64.b64encode(raw_digest).decode('ascii')}"
+                                errors.append(
+                                    f"CDN SRI DIGEST MISMATCH on external <{tag}> in {label}: {url} "
+                                    f"(actual {actual_sri!r}, declared {declared_sri!r})"
+                                )
+        if (require_sri or integrity) and crossorigin != "anonymous":
             errors.append(
                 f'MISSING crossorigin="anonymous" on external <{tag}> in {label}: {url}'
             )
@@ -78,7 +176,16 @@ def is_local_ref(url: str) -> bool:
     return True
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    arg_parser = argparse.ArgumentParser(description="Verify A2Z Field Guides Hub static integrity.")
+    arg_parser.add_argument(
+        "--verify-cdn",
+        action="store_true",
+        help="Fetch external SRI-protected CDN assets and verify exact digest bytes against live responses.",
+    )
+    args = arg_parser.parse_args(argv)
+    cdn_cache: dict[str, bytes] = {}
+
     manifest = json.loads((ROOT / "topics.json").read_text(encoding="utf-8"))
     topics = manifest["topics"]
     errors: list[str] = []
@@ -104,8 +211,10 @@ def main() -> int:
             if not target.exists():
                 errors.append(f"BROKEN {attr} in {rel}: {val}")
 
-        # Check SRI integrity & crossorigin="anonymous" on external scripts and CDN stylesheets
-        errors.extend(check_external_sri(html, str(rel)))
+        # Check SRI integrity & crossorigin="anonymous" on external CDN scripts and stylesheets
+        errors.extend(
+            check_external_sri(html, str(rel), verify_cdn=args.verify_cdn, _cdn_cache=cdn_cache)
+        )
 
         # Check unified navbar presence & links to all topics
         if "a2z-hub-nav" not in html:
@@ -241,7 +350,14 @@ def main() -> int:
         scaffold_text = scaffold_path.read_text(encoding="utf-8")
         tpl_match = re.search(r"<!DOCTYPE html>.*?</html>", scaffold_text, re.S | re.I)
         if tpl_match:
-            errors.extend(check_external_sri(tpl_match.group(0), "pipeline/scaffold.js"))
+            errors.extend(
+                check_external_sri(
+                    tpl_match.group(0),
+                    "pipeline/scaffold.js",
+                    verify_cdn=args.verify_cdn,
+                    _cdn_cache=cdn_cache,
+                )
+            )
 
     if errors:
         print(f"FAIL ({len(errors)} error(s)):")
