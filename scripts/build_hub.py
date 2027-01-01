@@ -147,6 +147,7 @@ def build_hub_index(topics: list[dict]) -> None:
         '(e.g. Raft, TLB, ZGC, Reed-Solomon, ARIMA)..." '
         'autocomplete="off">'
     )
+    dark_media_check = 'window.matchMedia("(prefers-color-scheme: dark)").matches'
 
     page = f"""<!doctype html>
 <html lang="en">
@@ -434,8 +435,7 @@ def build_hub_index(topics: list[dict]) -> None:
     const root = document.documentElement;
     const tbtn = document.getElementById("hub-theme-toggle");
     const isDark = () => root.getAttribute("data-theme") === "dark" ||
-      (!root.getAttribute("data-theme") &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches);
+      (!root.getAttribute("data-theme") && {dark_media_check});
     const syncBtn = () => {{ tbtn.textContent = isDark() ? "Light Mode" : "Dark Mode"; }};
     syncBtn();
     tbtn.addEventListener("click", () => {{

@@ -10,5 +10,8 @@ __pycache__/
 # Node dependencies (zero-build repo; never commit)
 node_modules/
 
+# Staged GitHub Pages build output (aligned with PR #1)
+_site/
+
 # Mutable runtime orchestration state
 pipeline/orchestration/state/*.json
