@@ -390,9 +390,50 @@
       });
     }
 
-    // 3. Setup Scrollspy for Table of Contents
+    // 3. Setup Table of Contents (Mobile Collapse + Scrollspy)
     const chapters = document.querySelectorAll('.chapter, .part-head');
+    const tocDetails = document.querySelector('.toc-details');
     const tocLinks = document.querySelectorAll('.toc-list a');
+
+    if (tocDetails) {
+      const mobileTocMq = window.matchMedia('(max-width: 980px)');
+      let userOpenedMobileToc = false;
+
+      const syncTocOpen = (e) => {
+        tocDetails.open = e.matches ? userOpenedMobileToc : true;
+      };
+      syncTocOpen(mobileTocMq);
+
+      tocDetails.addEventListener('toggle', () => {
+        if (mobileTocMq.matches) {
+          userOpenedMobileToc = tocDetails.open;
+        }
+      });
+
+      if (typeof mobileTocMq.addEventListener === 'function') {
+        mobileTocMq.addEventListener('change', syncTocOpen);
+      } else if (typeof mobileTocMq.addListener === 'function') {
+        mobileTocMq.addListener(syncTocOpen);
+      }
+
+      const summary = tocDetails.querySelector(':scope > summary');
+      if (summary && tocLinks.length && !summary.querySelector('.toc-count')) {
+        const countEl = OS.el('span', {
+          class: 'toc-count',
+          text: `${tocLinks.length} chapter${tocLinks.length === 1 ? '' : 's'}`
+        });
+        summary.appendChild(countEl);
+      }
+
+      tocLinks.forEach((link) => {
+        link.addEventListener('click', () => {
+          if (mobileTocMq.matches) {
+            userOpenedMobileToc = false;
+            tocDetails.open = false;
+          }
+        });
+      });
+    }
 
     if ('IntersectionObserver' in window && chapters.length && tocLinks.length) {
       const observer = new IntersectionObserver((entries) => {

@@ -201,6 +201,7 @@ def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) ->
         f"    </div>\n"
         f"  </div>\n"
         f"</nav>\n"
+        f'<script defer src="{root_prefix}shared/hub-nav.js"></script>\n'
         f"{NAV_END}"
     )
 
