@@ -156,6 +156,59 @@ class PRReviewerUnitTests(unittest.TestCase):
             ],
         )
 
+    def test_build_restricted_runner_command_docker_hardening(self):
+        env = pr_reviewer.build_sandboxed_env("/sandbox-home", create_dirs=False)
+        cmd = pr_reviewer.build_restricted_runner_command(
+            "docker",
+            ["node", "tests/audit-all-widgets.js"],
+            "/tmp/wt",
+            env,
+            docker_image="a2z-pr-runner:latest",
+        )
+        self.assertEqual(cmd[:3], ["docker", "run", "--rm"])
+        self.assertIn("--network=none", cmd)
+        self.assertIn("--read-only", cmd)
+        self.assertIn("--cap-drop=ALL", cmd)
+        self.assertIn("--security-opt=no-new-privileges:true", cmd)
+        self.assertIn("type=bind,src=/tmp/wt,dst=/workspace,readonly", cmd)
+        self.assertEqual(cmd[-3:], ["a2z-pr-runner:latest", "node", "tests/audit-all-widgets.js"])
+
+    def test_build_restricted_runner_command_bwrap_hardening(self):
+        env = pr_reviewer.build_sandboxed_env("/sandbox-home", create_dirs=False)
+        cmd = pr_reviewer.build_restricted_runner_command(
+            "bwrap",
+            ["node", "tests/audit-all-widgets.js"],
+            "/tmp/wt",
+            env,
+        )
+        self.assertEqual(cmd[0], "bwrap")
+        self.assertIn("--unshare-all", cmd)
+        self.assertIn("--clearenv", cmd)
+        self.assertIn("--ro-bind", cmd)
+        self.assertIn("/workspace", cmd)
+        self.assertEqual(cmd[-3:], ["--", "node", "tests/audit-all-widgets.js"])
+
+    def test_build_macos_sandbox_profile_denies_default_and_network(self):
+        profile = pr_reviewer.build_macos_sandbox_profile("/tmp/wt", "/tmp/sandbox-home")
+        self.assertIn("(deny default)", profile)
+        self.assertIn("(deny network*)", profile)
+        self.assertIn("(allow file-read*", profile)
+        self.assertIn("(allow file-read* file-write*", profile)
+
+    def test_detect_sandbox_backend_fails_closed_on_invalid_or_unconfigured(self):
+        backend, reason = pr_reviewer.detect_sandbox_backend("none")
+        self.assertIsNone(backend)
+        self.assertIn("Unsupported", reason)
+
+        old_img = os.environ.pop("PR_SANDBOX_DOCKER_IMAGE", None)
+        try:
+            backend, reason = pr_reviewer.detect_sandbox_backend("docker")
+            self.assertIsNone(backend)
+            self.assertTrue("PR_SANDBOX_DOCKER_IMAGE" in reason or "docker" in reason)
+        finally:
+            if old_img is not None:
+                os.environ["PR_SANDBOX_DOCKER_IMAGE"] = old_img
+
 
 class PRReviewerIntegrationTests(unittest.TestCase):
     """End-to-end tests running pr_reviewer.py against a bare git repo and mocked gh CLI."""
@@ -172,35 +225,55 @@ class PRReviewerIntegrationTests(unittest.TestCase):
         self.gh_files_file = os.path.join(self.run_dir, "gh_files.json")
         self.gh_merge_fail_flag = os.path.join(self.run_dir, "gh_merge_fail")
         self.canary_file = os.path.join(self.run_dir, "host_exec_canary.txt")
-        self.env_dump_file = os.path.join(self.run_dir, "env_dump.json")
+        self.host_secret_file = os.path.join(self.run_dir, "host_secret_hosts.yml")
 
         os.makedirs(self.bin_dir, exist_ok=True)
         os.makedirs(self.workspace_dir, exist_ok=True)
+        _write_file(self.host_secret_file, "github.com:\n  oauth_token: ghp_host_secret_file_token\n")
 
         # Initialize bare origin repo with default branch main
         _git(self.run_dir, "init", "--bare", "--initial-branch=main", self.bare_repo)
         _git(self.run_dir, "clone", self.bare_repo, self.seed_repo)
 
-        # Seed trusted main branch with clean tests
+        # Seed trusted main branch with clean tests that verify sandbox isolation in-process
         _write_file(os.path.join(self.seed_repo, "index.html"), "<html><body>v1</body></html>\n")
         _write_file(
             os.path.join(self.seed_repo, "tests", "audit-all-widgets.js"),
             (
                 "const fs = require('fs');\n"
-                f"fs.writeFileSync({json.dumps(self.env_dump_file)}, JSON.stringify({{\n"
-                "  GH_TOKEN: process.env.GH_TOKEN || null,\n"
-                "  GITHUB_TOKEN: process.env.GITHUB_TOKEN || null,\n"
-                "  HOME: process.env.HOME || null,\n"
-                "  XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || null,\n"
-                "  GH_CONFIG_DIR: process.env.GH_CONFIG_DIR || null,\n"
-                "  indexHtml: fs.readFileSync('index.html', 'utf8').trim()\n"
-                "}));\n"
-                "console.log('trusted stage12 pass');\n"
+                "if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) {\n"
+                "  console.error('LEAKED_TOKEN'); process.exit(2);\n"
+                "}\n"
+                "if (!process.env.HOME || !process.env.XDG_CONFIG_HOME.startsWith(process.env.HOME) || !process.env.GH_CONFIG_DIR.startsWith(process.env.HOME)) {\n"
+                "  console.error('BAD_SANDBOX_ENV'); process.exit(3);\n"
+                "}\n"
+                f"if (fs.existsSync({json.dumps(self.host_secret_file)})) {{\n"
+                "  console.error('HOST_FS_VISIBLE'); process.exit(4);\n"
+                "}\n"
+                "let roBlocked = false;\n"
+                "try { fs.writeFileSync('tamper.txt', 'x'); } catch (e) { roBlocked = true; }\n"
+                "if (!roBlocked) { console.error('WORKTREE_WRITABLE'); process.exit(5); }\n"
+                "const html = fs.readFileSync('index.html', 'utf8').trim();\n"
+                "if (!html.includes('<html>')) { console.error('BAD_HTML'); process.exit(6); }\n"
+                "console.log('trusted stage12 pass:' + html);\n"
             ),
         )
         _write_file(
             os.path.join(self.seed_repo, "tests", "e2e-browser-audit.py"),
-            "print('trusted stage3 pass')\n",
+            (
+                "import os, socket, sys\n"
+                f"if os.path.exists({json.dumps(self.host_secret_file)}):\n"
+                "    sys.stderr.write('HOST_FS_VISIBLE\\n')\n"
+                "    sys.exit(4)\n"
+                "try:\n"
+                "    s = socket.create_connection(('1.1.1.1', 80), timeout=1)\n"
+                "    s.close()\n"
+                "    sys.stderr.write('NETWORK_NOT_ISOLATED\\n')\n"
+                "    sys.exit(5)\n"
+                "except OSError:\n"
+                "    pass\n"
+                "print('trusted stage3 pass')\n"
+            ),
         )
         _git(self.seed_repo, "add", ".")
         _git(self.seed_repo, "commit", "-m", "Initial trusted main")
@@ -321,7 +394,6 @@ sys.exit(0)
         self.assertFalse(any(c[:2] == ["pr", "merge"] for c in calls))
         self.assertFalse(any(c[:2] == ["pr", "comment"] for c in calls))
         self.assertFalse(os.path.exists(self.canary_file))
-        self.assertFalse(os.path.exists(self.env_dump_file))
 
     def test_option_like_branch_name_is_rejected(self):
         pr_sha = self._create_pr_commit(101, {"index.html": "<html><body>v2</body></html>\n"})
@@ -345,7 +417,6 @@ sys.exit(0)
         calls = self._read_gh_calls()
         self.assertFalse(any(c[:2] == ["pr", "review"] for c in calls))
         self.assertFalse(any(c[:2] == ["pr", "merge"] for c in calls))
-        self.assertFalse(os.path.exists(self.env_dump_file))
 
     def test_head_ref_oid_mismatch_fails_closed(self):
         self._create_pr_commit(102, {"index.html": "<html><body>pr-102</body></html>\n"})
@@ -369,7 +440,6 @@ sys.exit(0)
         calls = self._read_gh_calls()
         self.assertFalse(any(c[:2] == ["pr", "review"] for c in calls))
         self.assertFalse(any(c[:2] == ["pr", "merge"] for c in calls))
-        self.assertFalse(os.path.exists(self.env_dump_file))
 
     def test_sensitive_path_blocks_auto_merge_and_runs_trusted_tests_from_main(self):
         malicious_js = (
@@ -405,15 +475,12 @@ sys.exit(0)
             ]),
         )
 
-        self._run_pr_reviewer()
+        proc = self._run_pr_reviewer()
 
         # PR-modified test script must NEVER have executed
         self.assertFalse(os.path.exists(self.canary_file))
-        # Trusted main test script DID run against PR's index.html
-        self.assertTrue(os.path.exists(self.env_dump_file))
-        with open(self.env_dump_file, "r", encoding="utf-8") as f:
-            dumped = json.load(f)
-        self.assertEqual(dumped["indexHtml"], "<html><body>pr-103</body></html>")
+        # Trusted main test script DID run and pass inside the restricted runner
+        self.assertIn("PASSED Quality Gate", proc.stdout)
 
         # Auto-merge and auto-approve must be blocked
         calls = self._read_gh_calls()
@@ -443,19 +510,8 @@ sys.exit(0)
         _write_file(self.gh_prs_file, json.dumps(prs))
         _write_file(self.gh_files_file, json.dumps([{"path": "index.html"}]))
 
-        host_home = os.environ.get("HOME")
-        self._run_pr_reviewer()
-
-        # Verify scrubbed environment inside test subprocess
-        self.assertTrue(os.path.exists(self.env_dump_file))
-        with open(self.env_dump_file, "r", encoding="utf-8") as f:
-            dumped = json.load(f)
-        self.assertIsNone(dumped["GH_TOKEN"])
-        self.assertIsNone(dumped["GITHUB_TOKEN"])
-        self.assertNotEqual(dumped["HOME"], host_home)
-        self.assertTrue(dumped["XDG_CONFIG_HOME"].startswith(dumped["HOME"]))
-        self.assertTrue(dumped["GH_CONFIG_DIR"].startswith(dumped["HOME"]))
-        self.assertEqual(dumped["indexHtml"], "<html><body>pr-104-trusted</body></html>")
+        proc = self._run_pr_reviewer()
+        self.assertIn("PASSED Quality Gate", proc.stdout)
 
         # Verify gh pr list requested required trust fields
         calls = self._read_gh_calls()
@@ -475,6 +531,94 @@ sys.exit(0)
             merge_calls[0][merge_calls[0].index("--match-head-commit") + 1],
             pr_sha,
         )
+
+    def test_restricted_runner_blocks_filesystem_and_network_access(self):
+        probe_worktree = tempfile.mkdtemp(prefix="pr-sandbox-probe-")
+        try:
+            _write_file(os.path.join(probe_worktree, "index.html"), "<html><body>sandboxed</body></html>\n")
+            probe_code = (
+                "import json, os, socket\n"
+                "result = {\n"
+                "  'cwd': os.getcwd(),\n"
+                "  'home': os.environ.get('HOME'),\n"
+                "  'gh_token': os.environ.get('GH_TOKEN'),\n"
+                "  'github_token': os.environ.get('GITHUB_TOKEN'),\n"
+                f"  'host_secret_visible': os.path.exists({json.dumps(self.host_secret_file)}),\n"
+                "  'worktree_ro': False,\n"
+                "  'network_blocked': False,\n"
+                "  'index_html': open('index.html', encoding='utf-8').read().strip(),\n"
+                "}\n"
+                "try:\n"
+                "  open('escape.txt', 'w', encoding='utf-8').write('x')\n"
+                "except OSError:\n"
+                "  result['worktree_ro'] = True\n"
+                "try:\n"
+                f"  open({json.dumps(self.canary_file)}, 'w', encoding='utf-8').write('x')\n"
+                "except OSError:\n"
+                "  pass\n"
+                "try:\n"
+                "  s = socket.create_connection(('1.1.1.1', 80), timeout=1)\n"
+                "  s.close()\n"
+                "except OSError:\n"
+                "  result['network_blocked'] = True\n"
+                "print(json.dumps(result))\n"
+            )
+            old_gh = os.environ.get("GH_TOKEN")
+            old_github = os.environ.get("GITHUB_TOKEN")
+            os.environ["GH_TOKEN"] = "ghp_should_not_leak"
+            os.environ["GITHUB_TOKEN"] = "ghs_should_not_leak"
+            try:
+                res = pr_reviewer.run_sandboxed_command(
+                    ["python3", "-I", "-c", probe_code],
+                    probe_worktree,
+                    timeout=15,
+                )
+            finally:
+                if old_gh is None:
+                    os.environ.pop("GH_TOKEN", None)
+                else:
+                    os.environ["GH_TOKEN"] = old_gh
+                if old_github is None:
+                    os.environ.pop("GITHUB_TOKEN", None)
+                else:
+                    os.environ["GITHUB_TOKEN"] = old_github
+
+            self.assertEqual(res.returncode, 0, msg=res.stderr)
+            data = json.loads(res.stdout.strip())
+            self.assertIsNone(data["gh_token"])
+            self.assertIsNone(data["github_token"])
+            self.assertEqual(data["home"], pr_reviewer.SANDBOX_INTERNAL_HOME)
+            self.assertFalse(data["host_secret_visible"])
+            self.assertTrue(data["worktree_ro"])
+            self.assertTrue(data["network_blocked"])
+            self.assertEqual(data["index_html"], "<html><body>sandboxed</body></html>")
+            self.assertFalse(os.path.exists(self.canary_file))
+        finally:
+            subprocess.run(["rm", "-rf", probe_worktree], check=False)
+
+    def test_missing_restricted_runner_fails_closed_without_executing_tests(self):
+        pr_sha = self._create_pr_commit(106, {"index.html": "<html><body>pr-106</body></html>\n"})
+        prs = [{
+            "number": 106,
+            "title": "No sandbox backend available",
+            "headRefName": "feat/no-sandbox-106",
+            "headRefOid": pr_sha,
+            "url": "https://github.com/deepshah08/a2z-os-fundamentals/pull/106",
+            "author": {"login": "deepshah08"},
+            "authorAssociation": "OWNER",
+            "isCrossRepository": False,
+            "headRepositoryOwner": {"login": "deepshah08"},
+            "createdAt": "2026-01-01T00:00:00Z",
+            "body": "",
+        }]
+        _write_file(self.gh_prs_file, json.dumps(prs))
+        _write_file(self.gh_files_file, json.dumps([{"path": "index.html"}]))
+
+        proc = self._run_pr_reviewer(extra_env={"PR_SANDBOX_BACKEND": "none"})
+        self.assertIn("FAILED Quality Gate", proc.stdout)
+        calls = self._read_gh_calls()
+        self.assertFalse(any(c[:2] == ["pr", "review"] for c in calls))
+        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in calls))
 
     def test_force_push_merge_mismatch_handled_cleanly(self):
         pr_sha = self._create_pr_commit(105, {"index.html": "<html><body>pr-105</body></html>\n"})
