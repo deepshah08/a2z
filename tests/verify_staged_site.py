@@ -14,9 +14,17 @@ FORBIDDEN_NON_SITE = {"pipeline", "scripts", "tests", "README.md", "topics.json"
 
 
 def is_local_ref(url: str) -> bool:
-    if not url or url.startswith(("#", "http://", "https://", "mailto:", "data:", "javascript:")):
+    if not url or url.startswith(("#", "//", "http://", "https://", "mailto:", "data:", "javascript:")):
         return False
     return True
+
+
+def resolve_local_target(
+    site_root: pathlib.Path, page: pathlib.Path, clean_url: str
+) -> pathlib.Path:
+    if clean_url.startswith("/"):
+        return (site_root / clean_url.lstrip("/")).resolve()
+    return (page.parent / clean_url).resolve()
 
 
 def main(argv: list[str]) -> int:
@@ -76,7 +84,7 @@ def main(argv: list[str]) -> int:
             if not clean:
                 continue
             link_count += 1
-            target = (page.parent / clean).resolve()
+            target = resolve_local_target(site_root, page, clean)
             if not target.is_relative_to(site_root):
                 errors.append(f"OUT-OF-SITE {attr} in {rel}: {val}")
             elif not target.exists():
