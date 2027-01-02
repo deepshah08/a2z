@@ -220,6 +220,21 @@ def _ensure_main_landmark(content: str) -> str:
     return re.sub(r"<main\b([^>]*)>", _replace, content, count=1, flags=re.I)
 
 
+def _ensure_theme_toggle(content: str) -> str:
+    """Idempotently standardize #theme-toggle to a single stable accessible name."""
+    def _replace(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        if re.search(r'\baria-label="[^"]*"', tag):
+            tag = re.sub(r'\baria-label="[^"]*"', 'aria-label="Dark mode"', tag, count=1)
+        else:
+            tag = tag[:-1] + ' aria-label="Dark mode">'
+        if not re.search(r'\baria-pressed="[^"]*"', tag):
+            tag = tag[:-1] + ' aria-pressed="false">'
+        return tag
+
+    return re.sub(r'<button\b[^>]*\bid="theme-toggle"[^>]*>', _replace, content, count=1, flags=re.I)
+
+
 def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
     """Idempotently inject hub-nav.css and the topic switcher navbar into topics/<slug>/index.html."""
     idx_path = ROOT / "topics" / topic["slug"] / "index.html"
@@ -256,6 +271,9 @@ def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
 
     # 3. Ensure first <main> tag has id="main-content" and tabindex="-1"
     content = _ensure_main_landmark(content)
+
+    # 4. Ensure #theme-toggle uses a single stable accessible name with aria-pressed
+    content = _ensure_theme_toggle(content)
 
     idx_path.write_text(content, encoding="utf-8")
 
@@ -463,6 +481,11 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+    }}
+    .theme-btn[aria-pressed="true"] {{
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
     }}
     .stats {{
       display: flex;
@@ -846,7 +869,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
         <h1>A2Z Field Guides</h1>
         <p class="lede">Ten static, interactive deep-dive guides unified under one shared template, asset layer, and navigation bar. Switch between topics from anywhere without losing context.</p>
       </div>
-      <button id="hub-theme-toggle" class="theme-btn" type="button" aria-pressed="false" aria-label="Switch to dark theme">Dark Mode</button>
+      <button id="hub-theme-toggle" class="theme-btn" type="button" aria-pressed="false">Dark Mode</button>
     </header>
 
     <section class="stats" aria-label="Curriculum statistics">
@@ -906,11 +929,10 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
     const syncBtn = () => {{
       const dark = isDark();
-      tbtn.textContent = dark ? "Light Mode" : "Dark Mode";
       tbtn.setAttribute("aria-pressed", dark ? "true" : "false");
-      tbtn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
     }};
     syncBtn();
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncBtn);
     tbtn.addEventListener("click", () => {{
       const next = isDark() ? "light" : "dark";
       root.setAttribute("data-theme", next);

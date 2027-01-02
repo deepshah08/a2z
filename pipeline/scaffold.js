@@ -169,6 +169,13 @@ const indexHtml = `<!DOCTYPE html>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
           onload="if (typeof renderMathInElement === 'function') renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], throwOnError: false});"></script>
+  <meta name="color-scheme" content="light dark">
+  <script>
+  {
+    const saved = localStorage.getItem('os-theme');
+    if (saved) document.documentElement.setAttribute('data-theme', saved);
+  }
+  </script>
 </head>
 <body>
 
@@ -177,8 +184,17 @@ const indexHtml = `<!DOCTYPE html>
     <span class="badge">CURRICULUM</span>
     <span class="title">${opts.title}</span>
   </div>
-  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme" aria-pressed="false">◐ Theme</button>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false">Dark</button>
 </header>
+<script>
+  (function () {
+    const toggle = document.getElementById('theme-toggle');
+    if (!toggle) return;
+    const dt = document.documentElement.getAttribute('data-theme');
+    const dark = dt === 'dark' || (!dt && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  })();
+</script>
 
 <section class="hero">
   <div class="hero-text">

@@ -117,6 +117,11 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .theme-btn[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
     .stats {
       display: flex;
       gap: 12px;
@@ -519,7 +524,7 @@
         <h1>A2Z Field Guides</h1>
         <p class="lede">Ten static, interactive deep-dive guides unified under one shared template, asset layer, and navigation bar. Switch between topics from anywhere without losing context.</p>
       </div>
-      <button id="hub-theme-toggle" class="theme-btn" type="button" aria-pressed="false" aria-label="Switch to dark theme">Dark Mode</button>
+      <button id="hub-theme-toggle" class="theme-btn" type="button" aria-pressed="false">Dark Mode</button>
     </header>
 
     <section class="stats" aria-label="Curriculum statistics">
@@ -735,11 +740,10 @@
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
     const syncBtn = () => {
       const dark = isDark();
-      tbtn.textContent = dark ? "Light Mode" : "Dark Mode";
       tbtn.setAttribute("aria-pressed", dark ? "true" : "false");
-      tbtn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
     };
     syncBtn();
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncBtn);
     tbtn.addEventListener("click", () => {
       const next = isDark() ? "light" : "dark";
       root.setAttribute("data-theme", next);
