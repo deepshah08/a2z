@@ -278,6 +278,9 @@ def audit_page(chrome, html_path, strict=False):
     # Audit 2: KaTeX Math Rendering in Real DOM
     with open(html_path, 'r', encoding='utf-8') as f:
         src_html = f.read()
+    if re.search(r'\bonload\s*=\s*["\'][^"\']*renderMathInElement', src_html, re.I):
+        print("❌ FAIL: Duplicate inline onload renderMathInElement handler detected! KaTeX must render once inside OS.boot().")
+        return False
     body_html = src_html.split('</head>', 1)[-1] if '</head>' in src_html else src_html
     has_latex = ('$$' in body_html) or (body_html.count('$') >= 2)
     katex_count = rendered_html.count('class="katex"')

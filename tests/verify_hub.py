@@ -81,6 +81,8 @@ def main() -> int:
                 errors.append(f"LEGACY SITE-HEAD MARKUP in {rel}")
             if 'class="part-header"' in html:
                 errors.append(f"LEGACY PART-HEADER MARKUP in {rel}")
+            if re.search(r'\bonload\s*=\s*["\'][^"\']*renderMathInElement', html, re.I):
+                errors.append(f"DUPLICATE INLINE KATEX ONLOAD HANDLER in {rel}")
             for cap in re.findall(r"<figcaption[^>]*>(.*?)</figcaption>", html, re.S):
                 if re.match(r"^\s*(?:Figure\b|Fig\.)", cap, re.I):
                     snippet = cap.strip()[:60]
@@ -170,6 +172,21 @@ def main() -> int:
             chs = chapter_index.get(expected_slug, [])
             if not any(ql in f"{c[2]} {c[3] if len(c) > 3 else ''}".lower() for c in chs):
                 errors.append(f"MISSING CHAPTER MATCH: '{query}' did not match any chapter in {expected_slug}")
+
+    # Verify scaffold and shared core runtimes do not reintroduce duplicate KaTeX walks
+    scaffold_path = ROOT / "pipeline" / "scaffold.js"
+    if scaffold_path.exists():
+        scaffold_js = scaffold_path.read_text(encoding="utf-8")
+        if re.search(r'\bonload\s*=\s*["\'][^"\']*renderMathInElement', scaffold_js, re.I):
+            errors.append("DUPLICATE INLINE KATEX ONLOAD HANDLER in pipeline/scaffold.js")
+    for core_rel in ("shared/v1/core.js", "shared/v2/core.js"):
+        core_path = ROOT / core_rel
+        if core_path.exists():
+            core_js = core_path.read_text(encoding="utf-8")
+            if "querySelectorAll('main, .hero')" not in core_js and 'querySelectorAll("main, .hero")' not in core_js:
+                errors.append(f"MISSING SCOPED KATEX TARGETS (main, .hero) in {core_rel}")
+            if re.search(r"renderMathInElement\s*\(\s*document\.body\b", core_js):
+                errors.append(f"UNSCOPED renderMathInElement(document.body) CALL in {core_rel}")
 
     if errors:
         print(f"FAIL ({len(errors)} error(s)):")
