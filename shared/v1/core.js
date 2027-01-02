@@ -365,9 +365,7 @@
       } else {
         const fig = host && typeof host.closest === 'function' ? host.closest('figure') : null;
         const vizName = fig ? (fig.getAttribute('data-viz') || '') : '';
-        const figcaption = fig
-          ? (fig.querySelector(':scope > figcaption') || fig.querySelector('figcaption'))
-          : null;
+        const figcaption = fig ? fig.querySelector(':scope > figcaption') : null;
         if (figcaption && figcaption.textContent && figcaption.textContent.trim().length > 0) {
           const capId = ensureAccessibleId(figcaption, 'viz-caption', vizName);
           c.setAttribute('aria-labelledby', capId);
