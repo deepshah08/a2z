@@ -7,12 +7,13 @@ Instructions for contributors and coding agents working in `deepshah08/a2z`.
 - `topics.json` — Manifest listing all 10 interactive topic guides (`topics/<slug>/index.html`).
 - `scripts/build_hub.py` — Deterministically generates root `index.html` (including the embedded chapter search index) and injects the unified switcher navbar into every `topics/<slug>/index.html`.
 - `shared/v2/` — Shared styles and core runtime used by all topic guides.
-- `.github/workflows/ci.yml` — Pull request and `main` branch CI workflow (`static-checks` and `browser-audit`).
-- `.github/workflows/pages.yml` — `main` branch GitHub Pages verification and staged deployment workflow.
+- `.github/workflows/ci.yml` — Pull request and `main` branch CI workflow calling `.github/workflows/verify.yml`.
+- `.github/workflows/pages.yml` — `main` branch GitHub Pages deployment workflow gated by `.github/workflows/verify.yml`.
+- `.github/workflows/verify.yml` — Shared reusable verification workflow (`static-checks` and `browser-audit`) called by `ci.yml` and `pages.yml`.
 
 ## Required Local Verification
 
-Run the exact checks enforced by `.github/workflows/ci.yml` before opening or updating a pull request.
+Run the exact checks enforced by `.github/workflows/verify.yml` (called by `.github/workflows/ci.yml` and `.github/workflows/pages.yml`) before opening or updating a pull request.
 
 ### 1. Static Checks (`static-checks` job)
 
