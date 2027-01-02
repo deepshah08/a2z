@@ -33,17 +33,53 @@
 
   readColors();
 
+  let redrawEpoch = 0;
+  const canvasItemsByRedraw = new Map();
+  const stageEntries = new Map();
+  const visibilityEntries = new Map();
+  let sharedResizeObserver = null;
+  let sharedVisibilityObserver = null;
+  let mountingDepth = 0;
+
+  function isItemVisible(item) {
+    if (item.visibilityKnown) return item.visible;
+    if (typeof window.IntersectionObserver !== 'function') return true;
+    const r = item.stage.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    return r.bottom > 0 && r.top < vh;
+  }
+
+  function redrawAllVisibleOrMarkDirty() {
+    redrawEpoch += 1;
+    OS.redraws.forEach((f) => {
+      try {
+        const item = canvasItemsByRedraw.get(f);
+        if (item) {
+          if (item.destroyed || !item.hasDrawn) return;
+          if (isItemVisible(item)) {
+            item.dirty = false;
+            item.drawNow();
+          } else {
+            item.dirty = true;
+          }
+        } else {
+          f();
+        }
+      } catch (err) {
+        console.error('Redraw error:', err);
+      }
+    });
+  }
+
   function themeChanged() {
     readColors();
-    OS.redraws.forEach((f) => {
-      try { f(); } catch (err) { console.error('Redraw error:', err); }
-    });
+    redrawAllVisibleOrMarkDirty();
   }
 
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
   new MutationObserver(themeChanged).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => OS.redraws.forEach((f) => f()));
+    document.fonts.ready.then(() => redrawAllVisibleOrMarkDirty());
   }
 
   /* ---------- Math & Systems Utilities ---------- */
@@ -297,6 +333,39 @@
   };
 
   /* ---------- High-DPI Responsive Canvas ---------- */
+  function getSharedResizeObserver() {
+    if (!sharedResizeObserver && typeof window.ResizeObserver === 'function') {
+      sharedResizeObserver = new ResizeObserver((entries) => {
+        for (const roEntry of entries) {
+          const item = stageEntries.get(roEntry.target);
+          if (item && !item.destroyed) {
+            const boxWidth = roEntry.contentRect ? roEntry.contentRect.width : 0;
+            item.onResize(boxWidth);
+          }
+        }
+      });
+    }
+    return sharedResizeObserver;
+  }
+
+  function getSharedVisibilityObserver() {
+    if (!sharedVisibilityObserver && typeof window.IntersectionObserver === 'function') {
+      sharedVisibilityObserver = new IntersectionObserver((entries) => {
+        for (const ioEntry of entries) {
+          const item = visibilityEntries.get(ioEntry.target);
+          if (!item || item.destroyed) continue;
+          item.visibilityKnown = true;
+          item.visible = ioEntry.isIntersecting;
+          if (item.visible && item.dirty && item.hasDrawn) {
+            item.dirty = false;
+            item.drawNow();
+          }
+        }
+      }, { threshold: 0 });
+    }
+    return sharedVisibilityObserver;
+  }
+
   OS.canvas = function (host, opts) {
     const stage = OS.el('div', { class: 'stage' });
     const c = OS.el('canvas', { class: 'viz-canvas' });
@@ -310,21 +379,66 @@
     const ctx = c.getContext('2d');
     let width = 0, height = 0;
 
-    function resize() {
-      const rect = stage.getBoundingClientRect();
-      const w = Math.max(260, Math.floor(rect.width));
+    const scheduleFrame = typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame.bind(window)
+      : (cb) => setTimeout(cb, 0);
+    const cancelFrame = typeof window.cancelAnimationFrame === 'function'
+      ? window.cancelAnimationFrame.bind(window)
+      : clearTimeout;
+
+    const item = {
+      stage,
+      hasDrawn: false,
+      dirty: false,
+      visible: typeof window.IntersectionObserver !== 'function',
+      visibilityKnown: typeof window.IntersectionObserver !== 'function',
+      lastWidth: 0,
+      lastHeight: 0,
+      lastDpr: 0,
+      lastEpoch: -1,
+      pendingDraw: false,
+      rafId: 0,
+      destroyed: false,
+      drawNow,
+      onResize
+    };
+
+    function cancelPendingFrame() {
+      if (item.rafId) {
+        cancelFrame(item.rafId);
+        item.rafId = 0;
+      }
+      item.pendingDraw = false;
+    }
+
+    function drawNow(observedWidth) {
+      if (item.destroyed) return;
+      cancelPendingFrame();
+      const rawW = (typeof observedWidth === 'number' && observedWidth > 0)
+        ? observedWidth
+        : stage.getBoundingClientRect().width;
+      const w = Math.max(260, Math.floor(rawW));
       const h = typeof opts.height === 'function' ? opts.height(w) : (opts.height || 260);
       const dpr = Math.min(window.devicePixelRatio || 1, 3.0);
 
-      if (width !== w || height !== h || c.width !== Math.floor(w * dpr)) {
+      const targetW = Math.floor(w * dpr);
+      const targetH = Math.floor(h * dpr);
+      if (width !== w || height !== h || c.width !== targetW || c.height !== targetH) {
         width = w;
         height = h;
-        c.width = Math.floor(w * dpr);
-        c.height = Math.floor(h * dpr);
+        c.width = targetW;
+        c.height = targetH;
         c.style.width = '100%';
         c.style.height = h + 'px';
         c.style.display = 'block';
       }
+
+      item.lastWidth = w;
+      item.lastHeight = h;
+      item.lastDpr = dpr;
+      item.lastEpoch = redrawEpoch;
+      item.hasDrawn = true;
+      item.dirty = false;
 
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -334,18 +448,84 @@
       ctx.restore();
     }
 
-    const ro = new ResizeObserver(() => resize());
-    ro.observe(stage);
+    function scheduleInitialDraw() {
+      if (item.destroyed || item.pendingDraw) return;
+      item.pendingDraw = true;
+      item.rafId = scheduleFrame(() => {
+        item.rafId = 0;
+        if (!item.pendingDraw || item.destroyed) return;
+        item.pendingDraw = false;
+        drawNow();
+      });
+    }
 
-    OS.redraws.add(resize);
+    function onResize(boxWidth) {
+      if (item.destroyed) return;
+      const rawW = (typeof boxWidth === 'number' && boxWidth > 0)
+        ? boxWidth
+        : stage.getBoundingClientRect().width;
+      const w = Math.max(260, Math.floor(rawW));
+      const h = typeof opts.height === 'function' ? opts.height(w) : (opts.height || 260);
+      const dpr = Math.min(window.devicePixelRatio || 1, 3.0);
+
+      if (
+        item.hasDrawn &&
+        !item.dirty &&
+        item.lastWidth === w &&
+        item.lastHeight === h &&
+        item.lastDpr === dpr &&
+        item.lastEpoch === redrawEpoch
+      ) {
+        return;
+      }
+
+      if (item.hasDrawn && !isItemVisible(item)) {
+        item.dirty = true;
+        return;
+      }
+
+      drawNow(w);
+    }
+
+    function redraw() {
+      if (item.destroyed) return;
+      if (mountingDepth > 0 && !item.hasDrawn) {
+        scheduleInitialDraw();
+        return;
+      }
+      drawNow();
+    }
+
+    const ro = getSharedResizeObserver();
+    if (ro) {
+      stageEntries.set(stage, item);
+      ro.observe(stage);
+    } else {
+      scheduleInitialDraw();
+    }
+
+    const vo = getSharedVisibilityObserver();
+    if (vo) {
+      visibilityEntries.set(stage, item);
+      vo.observe(stage);
+    }
+
+    canvasItemsByRedraw.set(redraw, item);
+    OS.redraws.add(redraw);
 
     return {
       canvas: c,
       stage,
-      redraw: resize,
+      redraw,
       destroy: () => {
-        ro.disconnect();
-        OS.redraws.delete(resize);
+        item.destroyed = true;
+        cancelPendingFrame();
+        if (sharedResizeObserver) sharedResizeObserver.unobserve(stage);
+        stageEntries.delete(stage);
+        if (sharedVisibilityObserver) sharedVisibilityObserver.unobserve(stage);
+        visibilityEntries.delete(stage);
+        canvasItemsByRedraw.delete(redraw);
+        OS.redraws.delete(redraw);
       }
     };
   };
@@ -356,8 +536,11 @@
   };
 
   OS.boot = function () {
-    // 1. Mount all visualizers
-    document.querySelectorAll('figure[data-viz]').forEach((fig) => {
+    // 1. Mount hero/first visualizer eagerly and lazy-mount offscreen visualizers
+    const figures = Array.from(document.querySelectorAll('figure[data-viz]'));
+    const mountFigure = (fig) => {
+      if (!fig || fig.getAttribute('data-viz-mounted') === 'true') return;
+      fig.setAttribute('data-viz-mounted', 'true');
       const name = fig.getAttribute('data-viz');
       const mount = OS.registry[name];
       if (!mount) {
@@ -366,19 +549,54 @@
       }
       const body = OS.el('div', { class: 'viz-body' });
       fig.insertBefore(body, fig.querySelector('figcaption'));
+      mountingDepth += 1;
       try {
         mount(body, fig);
       } catch (err) {
         console.error(`Error mounting visualizer "${name}":`, err);
         body.appendChild(OS.el('div', { class: 'callout danger', text: `Failed to load simulator: ${err.message}` }));
+      } finally {
+        mountingDepth -= 1;
       }
-    });
+    };
+
+    if (figures.length) {
+      if (typeof window.IntersectionObserver === 'function') {
+        const eagerFig = figures.find((fig) => fig.classList.contains('viz-hero')) || figures[0];
+        mountFigure(eagerFig);
+
+        if (!document.querySelector('figure[data-viz] canvas')) {
+          for (const fig of figures) {
+            if (fig.getAttribute('data-viz-mounted') === 'true') continue;
+            mountFigure(fig);
+            if (document.querySelector('figure[data-viz] canvas')) break;
+          }
+        }
+
+        const lazyFigures = figures.filter((fig) => fig.getAttribute('data-viz-mounted') !== 'true');
+        if (lazyFigures.length) {
+          const mountObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                const fig = entry.target;
+                mountObserver.unobserve(fig);
+                mountFigure(fig);
+              }
+            });
+          }, { rootMargin: '600px 0px' });
+
+          lazyFigures.forEach((fig) => mountObserver.observe(fig));
+        }
+      } else {
+        figures.forEach(mountFigure);
+      }
+    }
 
     // 2. Setup Theme Switcher
     const toggle = document.getElementById('theme-toggle');
     if (toggle) {
       const saved = localStorage.getItem('os-theme');
-      if (saved) {
+      if (saved && root.getAttribute('data-theme') !== saved) {
         root.setAttribute('data-theme', saved);
       }
       toggle.addEventListener('click', () => {

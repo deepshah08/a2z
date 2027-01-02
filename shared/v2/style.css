@@ -612,6 +612,18 @@ main { counter-reset: fig; }
   font-weight: 600;
 }
 .viz-hero figcaption::before { content: "Live Simulator · "; }
+figure[data-viz]:not([data-viz-mounted="true"])::before {
+  content: "";
+  display: block;
+  min-height: 372px;
+  border-radius: 8px;
+  background: var(--sunk);
+}
+@media (max-width: 640px) {
+  figure[data-viz]:not([data-viz-mounted="true"])::before {
+    min-height: 484px;
+  }
+}
 .viz-body { min-width: 0; }
 .stage { position: relative; width: 100%; min-width: 0; }
 .viz-canvas { display: block; width: 100%; touch-action: manipulation; }
