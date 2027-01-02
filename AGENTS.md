@@ -16,29 +16,10 @@ Run the exact checks enforced by `.github/workflows/ci.yml` before opening or up
 
 ### 1. Static Checks (`static-checks` job)
 
-Rebuild the hub and verify there is zero generated-file drift:
+Run the shared static verification script (hub build drift, hub integrity, and JavaScript, Python, and JSON syntax validation):
 
 ```bash
-python3 scripts/build_hub.py
-git diff --exit-code
-```
-
-Run the static hub integrity check:
-
-```bash
-python3 tests/verify_hub.py
-```
-
-Validate syntax across all JavaScript, Python, and JSON files:
-
-```bash
-find . -path './.git' -prune -o -path './_site' -prune -o -type f -name '*.js' -print0 \
-  | xargs -0 -n1 node --check
-
-find . -path './.git' -prune -o -path './_site' -prune -o -type f -name '*.py' -print0 \
-  | PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/pycache" xargs -0 python3 -m py_compile
-
-python3 -c "import json, pathlib; files = sorted(p for p in pathlib.Path('.').rglob('*.json') if '.git' not in p.parts and '_site' not in p.parts); assert files, 'No JSON files found'; [json.loads(p.read_text(encoding='utf-8')) for p in files]; print(f'Validated {len(files)} JSON files')"
+python3 scripts/verify_static.py
 ```
 
 ### 2. Headless Browser Audit (`browser-audit` job)
