@@ -184,7 +184,7 @@
     const id = resolveControlId('slider', cfg, bar);
     const rawLabel = cfg.label != null ? String(cfg.label).trim() : '';
     const lblText = rawLabel ? (String(cfg.label).endsWith(':') ? String(cfg.label) : String(cfg.label) + ':') : '';
-    const wrap = OS.el("div", { class: "ctrl-slider slider" });
+    const wrap = OS.el("div", { class: "ctrl-slider" });
     const lab = OS.el("label", { for: id, text: lblText });
     const inpAttrs = {
       type: "range",
@@ -224,7 +224,7 @@
   };
 
     OS.segmented = (bar, o) => {
-    const wrap = OS.el("div", { class: "ctrl-segmented seg", role: "group", "aria-label": o.label || "" });
+    const wrap = OS.el("div", { class: "ctrl-segmented", role: "group", "aria-label": o.label || "" });
     if (o.label) {
       const lblText = o.label.endsWith(':') ? o.label : o.label + ':';
       const lab = OS.el("label", { class: "ctrl-label", text: lblText });
@@ -235,7 +235,7 @@
     const btns = options.map((opt) => {
       const b = OS.el("button", {
         type: "button",
-        class: "btn-seg btn",
+        class: "btn",
         text: opt.label,
         "aria-pressed": opt.value === o.value ? "true" : "false"
       });
@@ -267,7 +267,7 @@
     const cfg = o || {};
     const id = resolveControlId('select', cfg, bar);
     const rawLabel = cfg.label != null ? String(cfg.label).trim() : '';
-    const wrap = OS.el("span", { class: "ctrl-select select" });
+    const wrap = OS.el("span", { class: "ctrl-select" });
     const lab = OS.el("label", { for: id, text: rawLabel ? String(cfg.label) : "" });
     const selAttrs = { id: id };
     if (!rawLabel) {

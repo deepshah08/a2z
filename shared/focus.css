@@ -47,11 +47,7 @@
 }
 
 .seg-track button:focus-visible,
-.seg .btn:focus-visible,
-.ctrl-segmented button:focus-visible,
-.seg-track button[aria-pressed="true"]:focus-visible,
-.seg .btn[aria-pressed="true"]:focus-visible,
-.ctrl-segmented button[aria-pressed="true"]:focus-visible {
+.seg-track button[aria-pressed="true"]:focus-visible {
   position: relative;
   z-index: 1;
   outline: var(--focus-ring-width) solid var(--focus-ring-outer);
@@ -59,8 +55,7 @@
   box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-inner);
 }
 
-.ctrl-select select:focus-visible,
-.select select:focus-visible {
+.ctrl-select select:focus-visible {
   border-radius: 4px;
   outline: var(--focus-ring-width) solid var(--focus-ring-outer);
   outline-offset: var(--focus-ring-offset);
@@ -95,13 +90,8 @@
   .btn.primary:focus-visible,
   .btn.primary:is(:hover, :active):focus-visible,
   .seg-track button:focus-visible,
-  .seg .btn:focus-visible,
-  .ctrl-segmented button:focus-visible,
   .seg-track button[aria-pressed="true"]:focus-visible,
-  .seg .btn[aria-pressed="true"]:focus-visible,
-  .ctrl-segmented button[aria-pressed="true"]:focus-visible,
   .ctrl-select select:focus-visible,
-  .select select:focus-visible,
   .a2z-hub-brand:focus-visible,
   .a2z-hub-link:focus-visible,
   .theme-btn:focus-visible,
