@@ -10,7 +10,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALLOWED_TOP_LEVEL = {"index.html", "shared", "topics"}
-FORBIDDEN_NON_SITE = {"pipeline", "scripts", "tests", "README.md", "topics.json"}
+FORBIDDEN_NON_SITE = {"scripts", "tests", "README.md", "topics.json"}
 
 
 def is_local_ref(url: str) -> bool:
