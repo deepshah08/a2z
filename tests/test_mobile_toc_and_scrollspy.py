@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Playwright regression test for mobile TOC collapse, resize/breakpoint state
-preservation, and IntersectionObserver scrollspy across both core variants
-(shared/v1/core.js and shared/v2/core.js).
+preservation, and IntersectionObserver scrollspy across representative topic
+guides using shared/v2/core.js.
 """
 
 from __future__ import annotations
@@ -16,16 +16,16 @@ from contextlib import contextmanager
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# Representative guides for each core.js variant
+# Representative guides using shared/v2/core.js
 VARIANTS = [
     {
-        "name": "v1 (system-design)",
+        "name": "system-design",
         "path": "topics/system-design/index.html",
         "chapter_href": "#raft",
         "desktop_scroll_href": "#sharding",
     },
     {
-        "name": "v2 (os-fundamentals)",
+        "name": "os-fundamentals",
         "path": "topics/os-fundamentals/index.html",
         "chapter_href": "#condvars",
         "desktop_scroll_href": "#paging",
@@ -220,7 +220,7 @@ def main() -> int:
         print("FAIL: playwright is not installed (run with python3 that has playwright).", file=sys.stderr)
         return 1
 
-    print("Running mobile TOC breakpoint/resize & scrollspy tests across v1 and v2...")
+    print("Running mobile TOC breakpoint/resize & scrollspy tests across representative v2 guides...")
     with serve_repo() as base_url:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -230,7 +230,7 @@ def main() -> int:
             finally:
                 browser.close()
 
-    print("PASS: All mobile TOC breakpoint/resize and scrollspy checks passed for both core variants.")
+    print("PASS: All mobile TOC breakpoint/resize and scrollspy checks passed for all tested v2 guides.")
     return 0
 
 

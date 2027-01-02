@@ -1,6 +1,6 @@
 # A2Z Field Guides Hub
 
-Centralized, templatized repository consolidating all **10 standalone `a2z-*` interactive learning guides** into a single reusable site with a unified shared asset layer (`shared/v2`, with legacy `shared/v1` deprecated), a unified top switcher navigation bar (`shared/hub-nav.css`), and a searchable hub landing page (`index.html`).
+Centralized, templatized repository consolidating all **10 standalone `a2z-*` interactive learning guides** into a single reusable site with a unified shared asset layer (`shared/v2`), a unified top switcher navigation bar (`shared/hub-nav.css`), and a searchable hub landing page (`index.html`).
 
 ## Included Topics
 

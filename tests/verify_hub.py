@@ -22,6 +22,10 @@ def main() -> int:
     topics = manifest["topics"]
     errors: list[str] = []
 
+    legacy_v1_dir = ROOT / "shared" / "v1"
+    if legacy_v1_dir.exists() or legacy_v1_dir.is_symlink():
+        errors.append("DEPRECATED DIRECTORY PRESENT: shared/v1 must not exist")
+
     pages = [ROOT / "index.html"] + [ROOT / "topics" / t["slug"] / "index.html" for t in topics]
     slugs = [t["slug"] for t in topics]
 
