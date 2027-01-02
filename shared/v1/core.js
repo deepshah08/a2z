@@ -377,16 +377,24 @@
     // 2. Setup Theme Switcher
     const toggle = document.getElementById('theme-toggle');
     if (toggle) {
+      const getIsDark = () => root.getAttribute('data-theme') === 'dark' ||
+        (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      const syncToggleLabel = () => {
+        const dark = getIsDark();
+        toggle.textContent = dark ? 'Light' : 'Dark';
+        toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+        toggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+      };
       const saved = localStorage.getItem('os-theme');
       if (saved) {
         root.setAttribute('data-theme', saved);
       }
+      syncToggleLabel();
       toggle.addEventListener('click', () => {
-        const isDark = root.getAttribute('data-theme') === 'dark' ||
-          (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        const next = isDark ? 'light' : 'dark';
+        const next = getIsDark() ? 'light' : 'dark';
         root.setAttribute('data-theme', next);
         localStorage.setItem('os-theme', next);
+        syncToggleLabel();
       });
     }
 

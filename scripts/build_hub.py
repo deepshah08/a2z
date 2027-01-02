@@ -193,6 +193,7 @@ def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) ->
     links_html = "\n".join(links)
     return (
         f"{NAV_START}\n"
+        f'<a class="a2z-skip-link" href="#main-content">Skip to main content</a>\n'
         f'<nav class="a2z-hub-nav" aria-label="A2Z Field Guides Navigation">\n'
         f'  <div class="a2z-hub-nav-inner">\n'
         f'    <a class="{brand_cls}" href="{brand_href}">&#8962; A2Z Hub</a>\n'
@@ -204,6 +205,19 @@ def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) ->
         f'<script defer src="{root_prefix}shared/hub-nav.js"></script>\n'
         f"{NAV_END}"
     )
+
+
+def _ensure_main_landmark(content: str) -> str:
+    """Idempotently ensure the first <main> tag has id="main-content" and tabindex="-1"."""
+    def _replace(match: re.Match[str]) -> str:
+        attrs = match.group(1) or ""
+        cleaned = re.sub(r'\s+\bid="[^"]*"', "", attrs)
+        cleaned = re.sub(r"\s+\bid='[^']*'", "", cleaned)
+        cleaned = re.sub(r'\s+\btabindex="[^"]*"', "", cleaned)
+        cleaned = re.sub(r"\s+\btabindex='[^']*'", "", cleaned)
+        return f'<main id="main-content" tabindex="-1"{cleaned}>'
+
+    return re.sub(r"<main\b([^>]*)>", _replace, content, count=1, flags=re.I)
 
 
 def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
@@ -239,6 +253,9 @@ def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
         )
     else:
         content = re.sub(r"(<body[^>]*>)", rf"\1\n{nav_html}", content, count=1, flags=re.I)
+
+    # 3. Ensure first <main> tag has id="main-content" and tabindex="-1"
+    content = _ensure_main_landmark(content)
 
     idx_path.write_text(content, encoding="utf-8")
 
@@ -470,13 +487,25 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       display: flex;
       gap: 12px;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: flex-end;
       margin-bottom: 14px;
+    }}
+    .search-field {{
+      flex: 1;
+      min-width: 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }}
+    .search-label {{
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.3;
     }}
     .search-wrap {{
       position: relative;
-      flex: 1;
-      min-width: 240px;
+      width: 100%;
       display: flex;
       align-items: center;
     }}
@@ -511,6 +540,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     .search-clear-btn {{
       position: absolute;
       right: 8px;
+      z-index: 2;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -567,6 +597,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       margin-bottom: 20px;
       border-bottom: 1px solid var(--border-subtle);
     }}
+    .filter-status,
     .results-status {{
       margin: 0;
       font-family: "IBM Plex Mono", monospace;
@@ -808,14 +839,14 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
 </head>
 <body>
 {nav_html}
-  <main class="wrap">
+  <main id="main-content" tabindex="-1" class="wrap">
     <header class="hub-header">
       <div>
         <p class="eyebrow">Centralized Interactive Curriculum</p>
         <h1>A2Z Field Guides</h1>
         <p class="lede">Ten static, interactive deep-dive guides unified under one shared template, asset layer, and navigation bar. Switch between topics from anywhere without losing context.</p>
       </div>
-      <button id="hub-theme-toggle" class="theme-btn" type="button">Theme</button>
+      <button id="hub-theme-toggle" class="theme-btn" type="button" aria-pressed="false" aria-label="Switch to dark theme">Dark Mode</button>
     </header>
 
     <section class="stats" aria-label="Curriculum statistics">
@@ -826,13 +857,16 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     </section>
 
     <section class="controls" aria-label="Filter topics">
-      <div class="search-wrap">
-        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
-          <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-        </svg>
-        <input id="hub-search" class="search-input" type="search" aria-label="Search topics and chapters" placeholder="{html.escape(placeholder_text, quote=True)}" autocomplete="off">
-        <button id="hub-search-clear" class="search-clear-btn" type="button" aria-label="Clear search" hidden>&times;</button>
+      <div class="search-field">
+        <label class="search-label" for="hub-search">Search topics</label>
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+          <input id="hub-search" class="search-input" type="search" placeholder="{html.escape(placeholder_text, quote=True)}" autocomplete="off">
+          <button id="hub-search-clear" class="search-clear-btn" type="button" aria-label="Clear search" hidden>&times;</button>
+        </div>
       </div>
       <div class="cat-filters" role="group" aria-label="Category filter">
 {chr(10).join(filter_btns)}
@@ -840,7 +874,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     </section>
 
     <div class="results-bar">
-      <p id="hub-results-status" class="results-status" role="status" aria-live="polite" aria-atomic="true">Showing {len(topics)} of {len(topics)} topics</p>
+      <p id="hub-filter-status" class="filter-status results-status" role="status" aria-live="polite" aria-atomic="true">Showing {len(topics)} of {len(topics)} topics</p>
       <button id="hub-clear-filters" class="clear-filters-btn" type="button" hidden>Clear filters</button>
     </div>
 
@@ -870,7 +904,12 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     const tbtn = document.getElementById("hub-theme-toggle");
     const isDark = () => root.getAttribute("data-theme") === "dark" ||
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    const syncBtn = () => {{ tbtn.textContent = isDark() ? "Light Mode" : "Dark Mode"; }};
+    const syncBtn = () => {{
+      const dark = isDark();
+      tbtn.textContent = dark ? "Light Mode" : "Dark Mode";
+      tbtn.setAttribute("aria-pressed", dark ? "true" : "false");
+      tbtn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    }};
     syncBtn();
     tbtn.addEventListener("click", () => {{
       const next = isDark() ? "light" : "dark";
@@ -885,7 +924,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     const clearSearchBtn = document.getElementById("hub-search-clear");
     const clearFiltersBtn = document.getElementById("hub-clear-filters");
     const emptyClearBtn = document.getElementById("empty-clear-filters");
-    const resultsStatus = document.getElementById("hub-results-status");
+    const filterStatus = document.getElementById("hub-filter-status");
     const topicGrid = document.getElementById("topic-grid");
     const emptyState = document.getElementById("empty-state");
     const emptyMessage = document.getElementById("empty-state-message");
@@ -895,6 +934,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     const totalTopics = cards.length;
     const MAX_CHAPTER_MATCHES = 3;
     let activeCat = "all";
+    let statusTimer = null;
 
     cards.forEach((c) => {{
       const chapters = chapterIndex[c.dataset.slug] || [];
@@ -954,7 +994,22 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       box.hidden = false;
     }};
 
-    const applyFilter = () => {{
+    const updateFilterStatus = (statusText, immediate) => {{
+      if (statusTimer !== null) {{
+        window.clearTimeout(statusTimer);
+        statusTimer = null;
+      }}
+      if (immediate) {{
+        filterStatus.textContent = statusText;
+      }} else {{
+        statusTimer = window.setTimeout(() => {{
+          filterStatus.textContent = statusText;
+          statusTimer = null;
+        }}, 150);
+      }}
+    }};
+
+    const applyFilter = (immediateStatus = true) => {{
       const rawQ = search.value.trim();
       const q = rawQ.toLowerCase();
       let visibleCount = 0;
@@ -975,10 +1030,21 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       clearSearchBtn.hidden = search.value.length === 0;
       clearFiltersBtn.hidden = !rawQ && activeCat === "all";
 
-      let statusText = `Showing ${{visibleCount}} of ${{totalTopics}} topics`;
-      if (rawQ) statusText += ` for "${{rawQ}}"`;
-      if (activeCat !== "all") statusText += ` in ${{activeCat}}`;
-      resultsStatus.textContent = statusText;
+      let statusText;
+      if (visibleCount === 0) {{
+        if (rawQ && activeCat !== "all") {{
+          statusText = `No topics match "${{rawQ}}" in ${{activeCat}}`;
+        }} else if (rawQ) {{
+          statusText = `No topics match "${{rawQ}}"`;
+        }} else {{
+          statusText = `No topics match ${{activeCat}}`;
+        }}
+      }} else {{
+        statusText = `Showing ${{visibleCount}} of ${{totalTopics}} topics`;
+        if (rawQ) statusText += ` for "${{rawQ}}"`;
+        if (activeCat !== "all") statusText += ` in ${{activeCat}}`;
+      }}
+      updateFilterStatus(statusText, immediateStatus);
 
       const isEmpty = visibleCount === 0;
       topicGrid.hidden = isEmpty;
@@ -998,14 +1064,14 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       search.value = "";
       activeCat = "all";
       syncCategoryButtons();
-      applyFilter();
+      applyFilter(true);
       search.focus();
     }};
 
-    search.addEventListener("input", applyFilter);
+    search.addEventListener("input", () => applyFilter(false));
     clearSearchBtn.addEventListener("click", () => {{
       search.value = "";
-      applyFilter();
+      applyFilter(true);
       search.focus();
     }});
     clearFiltersBtn.addEventListener("click", resetFilters);
@@ -1015,7 +1081,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
       b.addEventListener("click", () => {{
         activeCat = b.dataset.cat;
         syncCategoryButtons();
-        applyFilter();
+        applyFilter(true);
       }});
     }});
 
@@ -1024,12 +1090,12 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
         search.value = btn.dataset.query || "";
         activeCat = "all";
         syncCategoryButtons();
-        applyFilter();
+        applyFilter(true);
         search.focus();
       }});
     }});
 
-    applyFilter();
+    applyFilter(true);
   </script>
 </body>
 </html>

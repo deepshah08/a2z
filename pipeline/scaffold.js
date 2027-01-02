@@ -177,7 +177,7 @@ const indexHtml = `<!DOCTYPE html>
     <span class="badge">CURRICULUM</span>
     <span class="title">${opts.title}</span>
   </div>
-  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">◐ Theme</button>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme" aria-pressed="false">◐ Theme</button>
 </header>
 
 <section class="hero">
@@ -202,7 +202,7 @@ const indexHtml = `<!DOCTYPE html>
     </details>
   </nav>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <div class="part-head" id="part-1">
       <span>Part I</span>
       <h2 class="part-title">Core Fundamentals</h2>
