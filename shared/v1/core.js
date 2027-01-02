@@ -386,7 +386,14 @@
     const isOverflowing = el.scrollWidth > el.clientWidth + 1;
     if (isOverflowing) {
       let managed = el.getAttribute('data-scroll-focus-managed') === 'true';
-      if (!el.hasAttribute('tabindex') || el.getAttribute('data-scroll-focus-tabindex') === 'true') {
+      const managesTabIndex = el.getAttribute('data-scroll-focus-tabindex') === 'true';
+      const rawTabIndex = el.getAttribute('tabindex');
+      const parsedTabIndex = rawTabIndex !== null ? Number.parseInt(rawTabIndex, 10) : NaN;
+      const hasNegativeTabIndex = !Number.isNaN(parsedTabIndex) && parsedTabIndex < 0;
+      if (rawTabIndex === null || managesTabIndex || hasNegativeTabIndex) {
+        if (!managesTabIndex && hasNegativeTabIndex) {
+          el.setAttribute('data-scroll-focus-prev-tabindex', rawTabIndex);
+        }
         el.setAttribute('tabindex', '0');
         el.setAttribute('data-scroll-focus-tabindex', 'true');
         managed = true;
@@ -407,7 +414,12 @@
       }
     } else if (el.getAttribute('data-scroll-focus-managed') === 'true') {
       if (el.getAttribute('data-scroll-focus-tabindex') === 'true') {
-        el.removeAttribute('tabindex');
+        if (el.hasAttribute('data-scroll-focus-prev-tabindex')) {
+          el.setAttribute('tabindex', el.getAttribute('data-scroll-focus-prev-tabindex'));
+          el.removeAttribute('data-scroll-focus-prev-tabindex');
+        } else {
+          el.removeAttribute('tabindex');
+        }
         el.removeAttribute('data-scroll-focus-tabindex');
       }
       if (el.getAttribute('data-scroll-focus-role') === 'true') {

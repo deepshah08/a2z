@@ -474,6 +474,240 @@ def verify_dynamic_resize_and_v1_parity(browser, base_url: str) -> None:
     print("PASS: Dynamic resize (1280 -> 320 -> 1280), author-attribute preservation, and shared/v1/core.js parity")
 
 
+def verify_negative_tabindex_and_attribute_cleanup(browser, base_url: str) -> None:
+    """Focused regression tests across shared/v1/core.js and shared/v2/core.js for:
+    - Upgrading negative tabindex (-1, -2) to '0' when overflowing and restoring on cleanup
+    - Keyboard Tab reachability of an upgraded tabindex='-1' scrollable region
+    - Idempotent re-sync while overflowing (preserving saved original tabindex)
+    - Leaving non-overflowing negative tabindex untouched
+    - Preserving author-defined tabindex='0', role, aria-label, and aria-labelledby
+    - Repeated resize cycles (320 -> 1280 -> 320 -> 1280) and dynamic content width changes
+    - Removing all data-scroll-focus-* tracking attributes on cleanup
+    """
+    for version in ("v1", "v2"):
+        ctx = browser.new_context(viewport={"width": 320, "height": 640})
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
+        page.set_content(
+            f"""<!doctype html>
+            <html lang="en">
+            <head>
+              <link rel="stylesheet" href="{base_url}/shared/{version}/style.css">
+              <link rel="stylesheet" href="{base_url}/shared/focus.css">
+            </head>
+            <body style="margin:0;padding:10px;">
+              <section id="sec-neg">
+                <h2 id="bench-heading">Memory Hierarchy</h2>
+                <button id="tab-probe" type="button">Probe</button>
+                <div id="neg-table" class="table-wrap" tabindex="-1">
+                  <div style="width:700px;height:20px;">Wide table with tabindex=-1</div>
+                </div>
+                <div id="neg-custom" class="table-wrap" tabindex="-1" role="group" aria-label="Custom neg table">
+                  <div style="width:700px;height:20px;">Wide custom table with tabindex=-1</div>
+                </div>
+                <span id="neg-eq" class="katex-display" tabindex="-2" style="display:block;">
+                  <span style="display:inline-block;width:700px;">a + b = c</span>
+                </span>
+                <div id="neg-fit" class="table-wrap" tabindex="-1">
+                  <div style="width:120px;height:20px;">Fits cleanly</div>
+                </div>
+                <div id="author-zero" class="table-wrap" tabindex="0">
+                  <div style="width:700px;height:20px;">Author tabindex=0</div>
+                </div>
+                <div id="author-labelledby" class="table-wrap" aria-labelledby="bench-heading">
+                  <div style="width:700px;height:20px;">Author aria-labelledby</div>
+                </div>
+                <div id="author-all" class="table-wrap" tabindex="0" role="group" aria-label="All author attrs">
+                  <div style="width:700px;height:20px;">All author attributes</div>
+                </div>
+                <div id="dynamic-content" class="table-wrap" tabindex="-1">
+                  <div id="dynamic-inner" style="width:120px;height:20px;">Dynamic width</div>
+                </div>
+              </section>
+              <script src="{base_url}/shared/{version}/core.js"></script>
+            </body>
+            </html>""",
+            wait_until="load",
+        )
+        page.evaluate("() => OS.boot()")
+        page.wait_for_function(
+            "() => document.getElementById('neg-table').getAttribute('tabindex') === '0'",
+            timeout=3000,
+        )
+
+        # Re-run syncScrollableRegions while still overflowing to verify idempotency
+        page.evaluate("() => OS.syncScrollableRegions()")
+
+        def snapshot():
+            return page.evaluate(
+                """() => {
+                    const ids = [
+                        'neg-table', 'neg-custom', 'neg-eq', 'neg-fit',
+                        'author-zero', 'author-labelledby', 'author-all', 'dynamic-content'
+                    ];
+                    const out = {};
+                    for (const id of ids) {
+                        const el = document.getElementById(id);
+                        out[id] = {
+                            tabindex: el.getAttribute('tabindex'),
+                            role: el.getAttribute('role'),
+                            ariaLabel: el.getAttribute('aria-label'),
+                            ariaLabelledby: el.getAttribute('aria-labelledby'),
+                            managed: el.getAttribute('data-scroll-focus-managed'),
+                            managesTab: el.getAttribute('data-scroll-focus-tabindex'),
+                            prevTab: el.getAttribute('data-scroll-focus-prev-tabindex'),
+                            managesRole: el.getAttribute('data-scroll-focus-role'),
+                            managesLabel: el.getAttribute('data-scroll-focus-label'),
+                        };
+                    }
+                    return out;
+                }"""
+            )
+
+        narrow = snapshot()
+        # 1. Negative tabindex upgraded to '0' and original saved
+        assert narrow["neg-table"]["tabindex"] == "0", f"[{version}] neg-table not upgraded: {narrow['neg-table']}"
+        assert narrow["neg-table"]["prevTab"] == "-1", f"[{version}] neg-table prev tabindex lost: {narrow['neg-table']}"
+        assert narrow["neg-table"]["role"] == "region"
+        assert "Memory Hierarchy" in (narrow["neg-table"]["ariaLabel"] or "")
+        assert narrow["neg-table"]["managed"] == "true"
+
+        # 2. Keyboard Tab actually lands on the upgraded tabindex='-1' element
+        page.evaluate("() => document.getElementById('tab-probe').focus()")
+        page.keyboard.press("Tab")
+        active_id = page.evaluate("() => document.activeElement && document.activeElement.id")
+        assert active_id == "neg-table", f"[{version}] Expected Tab to focus upgraded #neg-table, got {active_id!r}"
+
+        # 3. Negative tabindex with author role/aria-label: upgrades tabindex, preserves author attrs
+        assert narrow["neg-custom"]["tabindex"] == "0"
+        assert narrow["neg-custom"]["prevTab"] == "-1"
+        assert narrow["neg-custom"]["role"] == "group"
+        assert narrow["neg-custom"]["ariaLabel"] == "Custom neg table"
+        assert narrow["neg-custom"]["managesRole"] is None
+        assert narrow["neg-custom"]["managesLabel"] is None
+
+        # 4. Negative tabindex='-2' on .katex-display upgraded and original saved
+        assert narrow["neg-eq"]["tabindex"] == "0"
+        assert narrow["neg-eq"]["prevTab"] == "-2"
+        assert narrow["neg-eq"]["role"] == "region"
+        assert "Memory Hierarchy" in (narrow["neg-eq"]["ariaLabel"] or "")
+
+        # 5. Non-overflowing tabindex='-1' left untouched
+        assert narrow["neg-fit"]["tabindex"] == "-1"
+        assert narrow["neg-fit"]["managed"] is None
+        assert narrow["neg-fit"]["prevTab"] is None
+        assert narrow["neg-fit"]["role"] is None
+
+        # 6. Author tabindex='0' preserved (not marked managed for tabindex), role/label added
+        assert narrow["author-zero"]["tabindex"] == "0"
+        assert narrow["author-zero"]["managesTab"] is None
+        assert narrow["author-zero"]["prevTab"] is None
+        assert narrow["author-zero"]["role"] == "region"
+        assert narrow["author-zero"]["ariaLabel"] is not None
+        assert narrow["author-zero"]["managed"] == "true"
+
+        # 7. Author aria-labelledby preserved (no aria-label added)
+        assert narrow["author-labelledby"]["tabindex"] == "0"
+        assert narrow["author-labelledby"]["ariaLabel"] is None
+        assert narrow["author-labelledby"]["ariaLabelledby"] == "bench-heading"
+        assert narrow["author-labelledby"]["managesLabel"] is None
+
+        # 8. All author attributes present -> nothing managed
+        assert narrow["author-all"]["tabindex"] == "0"
+        assert narrow["author-all"]["role"] == "group"
+        assert narrow["author-all"]["ariaLabel"] == "All author attrs"
+        assert narrow["author-all"]["managed"] is None
+
+        # 9. Dynamic content width toggle: grow -> overflow upgrades, shrink -> restores '-1'
+        assert narrow["dynamic-content"]["tabindex"] == "-1"
+        page.evaluate(
+            """() => {
+                document.getElementById('dynamic-inner').style.width = '700px';
+                OS.syncScrollableRegions();
+            }"""
+        )
+        dyn_over = snapshot()["dynamic-content"]
+        assert dyn_over["tabindex"] == "0" and dyn_over["prevTab"] == "-1", f"[{version}] dyn grow failed: {dyn_over}"
+
+        page.evaluate(
+            """() => {
+                document.getElementById('dynamic-inner').style.width = '120px';
+                OS.syncScrollableRegions();
+            }"""
+        )
+        dyn_fit = snapshot()["dynamic-content"]
+        assert dyn_fit["tabindex"] == "-1"
+        assert dyn_fit["prevTab"] is None
+        assert dyn_fit["managed"] is None
+        assert dyn_fit["role"] is None
+        assert dyn_fit["ariaLabel"] is None
+
+        # 10. Resize wide (320 -> 1280): restore negative tabindex & clean up all helper-managed attrs
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_function(
+            "() => document.getElementById('neg-table').getAttribute('tabindex') === '-1'",
+            timeout=3000,
+        )
+        wide = snapshot()
+        for neg_id, expected_tab in [("neg-table", "-1"), ("neg-eq", "-2")]:
+            assert wide[neg_id]["tabindex"] == expected_tab, f"[{version}] {neg_id} not restored: {wide[neg_id]}"
+            assert wide[neg_id]["role"] is None
+            assert wide[neg_id]["ariaLabel"] is None
+            assert wide[neg_id]["managed"] is None
+            assert wide[neg_id]["managesTab"] is None
+            assert wide[neg_id]["prevTab"] is None
+            assert wide[neg_id]["managesRole"] is None
+            assert wide[neg_id]["managesLabel"] is None
+
+        assert wide["neg-custom"]["tabindex"] == "-1"
+        assert wide["neg-custom"]["role"] == "group"
+        assert wide["neg-custom"]["ariaLabel"] == "Custom neg table"
+        assert wide["neg-custom"]["managed"] is None
+        assert wide["neg-custom"]["prevTab"] is None
+
+        assert wide["author-zero"]["tabindex"] == "0"
+        assert wide["author-zero"]["role"] is None
+        assert wide["author-zero"]["ariaLabel"] is None
+        assert wide["author-zero"]["managed"] is None
+
+        assert wide["author-labelledby"]["tabindex"] is None
+        assert wide["author-labelledby"]["role"] is None
+        assert wide["author-labelledby"]["ariaLabel"] is None
+        assert wide["author-labelledby"]["ariaLabelledby"] == "bench-heading"
+        assert wide["author-labelledby"]["managed"] is None
+
+        assert wide["author-all"]["tabindex"] == "0"
+        assert wide["author-all"]["role"] == "group"
+        assert wide["author-all"]["ariaLabel"] == "All author attrs"
+        assert wide["author-all"]["managed"] is None
+
+        # 11. Second resize cycle (1280 -> 320 -> 1280) confirms repeatable upgrade and restoration
+        page.set_viewport_size({"width": 320, "height": 640})
+        page.wait_for_function(
+            "() => document.getElementById('neg-table').getAttribute('tabindex') === '0'",
+            timeout=3000,
+        )
+        narrow_again = snapshot()
+        assert narrow_again["neg-table"]["prevTab"] == "-1"
+        assert narrow_again["neg-eq"]["tabindex"] == "0" and narrow_again["neg-eq"]["prevTab"] == "-2"
+
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_function(
+            "() => document.getElementById('neg-table').getAttribute('tabindex') === '-1'",
+            timeout=3000,
+        )
+        wide_again = snapshot()
+        assert wide_again["neg-table"]["managed"] is None and wide_again["neg-table"]["prevTab"] is None
+        assert wide_again["neg-eq"]["tabindex"] == "-2" and wide_again["neg-eq"]["managed"] is None
+
+        assert not errors, f"[{version}] Uncaught errors: {errors}"
+        ctx.close()
+
+    print("PASS: Negative tabindex upgrade/restoration, resize cycles, and attribute cleanup (v1 & v2)")
+
+
 def main() -> int:
     try:
         from playwright.sync_api import sync_playwright
@@ -497,6 +731,7 @@ def main() -> int:
                 verify_desktop_clean_tab_order(browser, base_url, slugs)
                 verify_keyboard_scroll_and_focus_ring(browser, base_url, equation_slug)
                 verify_dynamic_resize_and_v1_parity(browser, base_url)
+                verify_negative_tabindex_and_attribute_cleanup(browser, base_url)
             finally:
                 browser.close()
 
