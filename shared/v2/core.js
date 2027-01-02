@@ -482,22 +482,37 @@
       chapters.forEach((ch) => observer.observe(ch));
     }
 
-    // 4. Render LaTeX Math with KaTeX
+    // 4. Render LaTeX Math with KaTeX (single scoped boot pass)
+    let mathRendered = false;
     const renderMath = () => {
-      if (typeof window.renderMathInElement === 'function') {
-        window.renderMathInElement(document.body, {
-          delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '$', right: '$', display: false }
-          ],
-          throwOnError: false
-        });
+      if (mathRendered || typeof window.renderMathInElement !== 'function') {
+        return;
       }
+      mathRendered = true;
+      const matched = Array.from(document.querySelectorAll('main, .hero'));
+      const scopedTargets = matched.filter(
+        (el) => !matched.some((other) => other !== el && other.contains(el))
+      );
+      const targets = scopedTargets.length
+        ? scopedTargets
+        : (document.body ? [document.body] : []);
+      const mathOptions = {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false }
+        ],
+        throwOnError: false
+      };
+      targets.forEach((target) => {
+        if (target && typeof target.textContent === 'string' && target.textContent.includes('$')) {
+          window.renderMathInElement(target, mathOptions);
+        }
+      });
     };
     if (typeof window.renderMathInElement === 'function') {
       renderMath();
     } else if (typeof window.addEventListener === 'function') {
-      window.addEventListener('load', renderMath);
+      window.addEventListener('load', renderMath, { once: true });
     }
   };
 
