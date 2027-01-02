@@ -31,10 +31,24 @@
     OS.C.palette = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => OS.C['p' + i]);
   }
 
+  function getIsDark() {
+    return root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  function syncThemeToggleState() {
+    const toggle = document.getElementById('theme-toggle');
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', getIsDark() ? 'true' : 'false');
+    }
+  }
+
   readColors();
+  syncThemeToggleState();
 
   function themeChanged() {
     readColors();
+    syncThemeToggleState();
     OS.redraws.forEach((f) => {
       try { f(); } catch (err) { console.error('Redraw error:', err); }
     });
@@ -381,12 +395,12 @@
       if (saved) {
         root.setAttribute('data-theme', saved);
       }
+      syncThemeToggleState();
       toggle.addEventListener('click', () => {
-        const isDark = root.getAttribute('data-theme') === 'dark' ||
-          (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        const next = isDark ? 'light' : 'dark';
+        const next = getIsDark() ? 'light' : 'dark';
         root.setAttribute('data-theme', next);
         localStorage.setItem('os-theme', next);
+        syncThemeToggleState();
       });
     }
 

@@ -179,6 +179,7 @@ code {
   transition: all 0.2s ease;
 }
 .theme-toggle:hover { color: var(--ink); border-color: var(--faint); background: var(--sunk); }
+.theme-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 .hero {
   max-width: 1260px;

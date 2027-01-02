@@ -230,6 +230,7 @@ code {
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .theme-toggle:hover { border-color: var(--faint); background: var(--sunk); }
+.theme-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 .hero {
   max-width: 1260px;

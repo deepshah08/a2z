@@ -117,6 +117,11 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .theme-btn[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
     .stats {
       display: flex;
       gap: 12px;
@@ -140,13 +145,25 @@
       display: flex;
       gap: 12px;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: flex-end;
       margin-bottom: 14px;
+    }
+    .search-field {
+      flex: 1;
+      min-width: 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .search-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.3;
     }
     .search-wrap {
       position: relative;
-      flex: 1;
-      min-width: 240px;
+      width: 100%;
       display: flex;
       align-items: center;
     }
@@ -181,6 +198,7 @@
     .search-clear-btn {
       position: absolute;
       right: 8px;
+      z-index: 2;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -237,6 +255,7 @@
       margin-bottom: 20px;
       border-bottom: 1px solid var(--border-subtle);
     }
+    .filter-status,
     .results-status {
       margin: 0;
       font-family: "IBM Plex Mono", monospace;
@@ -478,6 +497,7 @@
 </head>
 <body>
 <!-- A2Z-HUB-NAV:START -->
+<a class="a2z-skip-link" href="#main-content">Skip to main content</a>
 <nav class="a2z-hub-nav" aria-label="A2Z Field Guides Navigation">
   <div class="a2z-hub-nav-inner">
     <a class="a2z-hub-brand" href="index.html">&#8962; A2Z Hub</a>
@@ -497,14 +517,14 @@
 </nav>
 <script defer src="shared/hub-nav.js"></script>
 <!-- A2Z-HUB-NAV:END -->
-  <main class="wrap">
+  <main id="main-content" tabindex="-1" class="wrap">
     <header class="hub-header">
       <div>
         <p class="eyebrow">Centralized Interactive Curriculum</p>
         <h1>A2Z Field Guides</h1>
         <p class="lede">Ten static, interactive deep-dive guides unified under one shared template, asset layer, and navigation bar. Switch between topics from anywhere without losing context.</p>
       </div>
-      <button id="hub-theme-toggle" class="theme-btn" type="button">Theme</button>
+      <button id="hub-theme-toggle" class="theme-btn" type="button" aria-pressed="false">Dark Mode</button>
     </header>
 
     <section class="stats" aria-label="Curriculum statistics">
@@ -515,13 +535,16 @@
     </section>
 
     <section class="controls" aria-label="Filter topics">
-      <div class="search-wrap">
-        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
-          <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-        </svg>
-        <input id="hub-search" class="search-input" type="search" aria-label="Search topics and chapters" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, Dickey-Fuller)..." autocomplete="off">
-        <button id="hub-search-clear" class="search-clear-btn" type="button" aria-label="Clear search" hidden>&times;</button>
+      <div class="search-field">
+        <label class="search-label" for="hub-search">Search topics</label>
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+          <input id="hub-search" class="search-input" type="search" placeholder="Search topics, concepts (e.g. Raft, TLB, ZGC, Reed-Solomon, Dickey-Fuller)..." autocomplete="off">
+          <button id="hub-search-clear" class="search-clear-btn" type="button" aria-label="Clear search" hidden>&times;</button>
+        </div>
       </div>
       <div class="cat-filters" role="group" aria-label="Category filter">
       <button class="cat-btn is-active" data-cat="all" type="button" aria-pressed="true">All Topics</button>
@@ -533,7 +556,7 @@
     </section>
 
     <div class="results-bar">
-      <p id="hub-results-status" class="results-status" role="status" aria-live="polite" aria-atomic="true">Showing 10 of 10 topics</p>
+      <p id="hub-filter-status" class="filter-status results-status" role="status" aria-live="polite" aria-atomic="true">Showing 10 of 10 topics</p>
       <button id="hub-clear-filters" class="clear-filters-btn" type="button" hidden>Clear filters</button>
     </div>
 
@@ -715,8 +738,12 @@
     const tbtn = document.getElementById("hub-theme-toggle");
     const isDark = () => root.getAttribute("data-theme") === "dark" ||
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    const syncBtn = () => { tbtn.textContent = isDark() ? "Light Mode" : "Dark Mode"; };
+    const syncBtn = () => {
+      const dark = isDark();
+      tbtn.setAttribute("aria-pressed", dark ? "true" : "false");
+    };
     syncBtn();
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncBtn);
     tbtn.addEventListener("click", () => {
       const next = isDark() ? "light" : "dark";
       root.setAttribute("data-theme", next);
@@ -730,7 +757,7 @@
     const clearSearchBtn = document.getElementById("hub-search-clear");
     const clearFiltersBtn = document.getElementById("hub-clear-filters");
     const emptyClearBtn = document.getElementById("empty-clear-filters");
-    const resultsStatus = document.getElementById("hub-results-status");
+    const filterStatus = document.getElementById("hub-filter-status");
     const topicGrid = document.getElementById("topic-grid");
     const emptyState = document.getElementById("empty-state");
     const emptyMessage = document.getElementById("empty-state-message");
@@ -740,6 +767,7 @@
     const totalTopics = cards.length;
     const MAX_CHAPTER_MATCHES = 3;
     let activeCat = "all";
+    let statusTimer = null;
 
     cards.forEach((c) => {
       const chapters = chapterIndex[c.dataset.slug] || [];
@@ -799,7 +827,22 @@
       box.hidden = false;
     };
 
-    const applyFilter = () => {
+    const updateFilterStatus = (statusText, immediate) => {
+      if (statusTimer !== null) {
+        window.clearTimeout(statusTimer);
+        statusTimer = null;
+      }
+      if (immediate) {
+        filterStatus.textContent = statusText;
+      } else {
+        statusTimer = window.setTimeout(() => {
+          filterStatus.textContent = statusText;
+          statusTimer = null;
+        }, 150);
+      }
+    };
+
+    const applyFilter = (immediateStatus = true) => {
       const rawQ = search.value.trim();
       const q = rawQ.toLowerCase();
       let visibleCount = 0;
@@ -820,10 +863,21 @@
       clearSearchBtn.hidden = search.value.length === 0;
       clearFiltersBtn.hidden = !rawQ && activeCat === "all";
 
-      let statusText = `Showing ${visibleCount} of ${totalTopics} topics`;
-      if (rawQ) statusText += ` for "${rawQ}"`;
-      if (activeCat !== "all") statusText += ` in ${activeCat}`;
-      resultsStatus.textContent = statusText;
+      let statusText;
+      if (visibleCount === 0) {
+        if (rawQ && activeCat !== "all") {
+          statusText = `No topics match "${rawQ}" in ${activeCat}`;
+        } else if (rawQ) {
+          statusText = `No topics match "${rawQ}"`;
+        } else {
+          statusText = `No topics match ${activeCat}`;
+        }
+      } else {
+        statusText = `Showing ${visibleCount} of ${totalTopics} topics`;
+        if (rawQ) statusText += ` for "${rawQ}"`;
+        if (activeCat !== "all") statusText += ` in ${activeCat}`;
+      }
+      updateFilterStatus(statusText, immediateStatus);
 
       const isEmpty = visibleCount === 0;
       topicGrid.hidden = isEmpty;
@@ -843,14 +897,14 @@
       search.value = "";
       activeCat = "all";
       syncCategoryButtons();
-      applyFilter();
+      applyFilter(true);
       search.focus();
     };
 
-    search.addEventListener("input", applyFilter);
+    search.addEventListener("input", () => applyFilter(false));
     clearSearchBtn.addEventListener("click", () => {
       search.value = "";
-      applyFilter();
+      applyFilter(true);
       search.focus();
     });
     clearFiltersBtn.addEventListener("click", resetFilters);
@@ -860,7 +914,7 @@
       b.addEventListener("click", () => {
         activeCat = b.dataset.cat;
         syncCategoryButtons();
-        applyFilter();
+        applyFilter(true);
       });
     });
 
@@ -869,12 +923,12 @@
         search.value = btn.dataset.query || "";
         activeCat = "all";
         syncCategoryButtons();
-        applyFilter();
+        applyFilter(true);
         search.focus();
       });
     });
 
-    applyFilter();
+    applyFilter(true);
   </script>
 </body>
 </html>
