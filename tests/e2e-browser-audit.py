@@ -7,6 +7,9 @@ under headless Chrome / Chromium.
 """
 
 import argparse
+import concurrent.futures
+from contextlib import contextmanager
+import html
 import os
 import sys
 import shutil
@@ -15,6 +18,21 @@ import tempfile
 import json
 import re
 from html.parser import HTMLParser
+
+
+MOBILE_VIEWPORTS = (
+    (393, 852, "iPhone 15"),
+    (448, 996, "Pixel 9 Pro XL"),
+)
+
+
+@contextmanager
+def chrome_profile_dir():
+    profile_dir = tempfile.mkdtemp(prefix="e2e-chrome-profile-")
+    try:
+        yield profile_dir
+    finally:
+        shutil.rmtree(profile_dir, ignore_errors=True)
 
 
 class ControlAccessibilityParser(HTMLParser):
@@ -139,13 +157,46 @@ def find_chrome():
             return p
     return None
 
-def check_mobile_viewport(chrome, html_path, width, height, device_name):
+def check_mobile_viewports(chrome, html_path, viewports=MOBILE_VIEWPORTS):
+    if not viewports:
+        return True, []
+
+    escaped_src = html.escape(f"file://{html_path}", quote=True)
+    viewport_meta = [
+        {"width": width, "height": height, "name": device_name}
+        for width, height, device_name in viewports
+    ]
+    iframes_html = "\n".join(
+        f'<iframe id="phone-{idx}" style="width:{width}px;height:{height}px;border:none;display:block" '
+        f'src="{escaped_src}" onload="auditFrame({idx})" onerror="auditError({idx}, \'iframe failed to load\')"></iframe>'
+        for idx, (width, height, _) in enumerate(viewports)
+    )
     wrapper = f'''<!doctype html>
-<html><body style="margin:0;background:#000">
-<iframe id="phone" style="width:{width}px;height:{height}px;border:none;display:block" src="file://{html_path}"></iframe>
-<script>
-const frame = document.getElementById('phone');
-frame.onload = () => {{
+<html><head><script>
+const VIEWPORTS = {json.dumps(viewport_meta)};
+const RESULTS = new Array(VIEWPORTS.length);
+let settled = 0;
+
+function finalizeIfDone() {{
+  if (settled !== VIEWPORTS.length) return;
+  const res = document.createElement('div');
+  res.id = 'MOBILE_AUDIT';
+  res.textContent = JSON.stringify(RESULTS);
+  document.body.appendChild(res);
+}}
+
+function auditError(idx, message) {{
+  if (RESULTS[idx] !== undefined) return;
+  const vp = VIEWPORTS[idx];
+  RESULTS[idx] = {{ name: vp.name, width: vp.width, height: vp.height, error: message }};
+  settled += 1;
+  finalizeIfDone();
+}}
+
+function auditFrame(idx) {{
+  if (RESULTS[idx] !== undefined) return;
+  const vp = VIEWPORTS[idx];
+  const frame = document.getElementById('phone-' + idx);
   try {{
     const fdoc = frame.contentDocument;
     const fwin = frame.contentWindow;
@@ -167,52 +218,103 @@ frame.onload = () => {{
         uncontained.push({{ tag: el.tagName, cls: (el.className || '').toString().slice(0, 30), right: Math.round(r.right) }});
       }}
     }});
-    const res = document.createElement('div');
-    res.id = 'MOBILE_AUDIT';
-    res.textContent = JSON.stringify({{ iw, sw, hasOverflow: sw > iw, uncontainedCount: uncontained.length, uncontained: uncontained.slice(0, 5) }});
-    document.body.appendChild(res);
-  }} catch(e) {{
-    const res = document.createElement('div');
-    res.id = 'MOBILE_AUDIT';
-    res.textContent = JSON.stringify({{ error: e.message }});
-    document.body.appendChild(res);
+    RESULTS[idx] = {{
+      name: vp.name,
+      width: vp.width,
+      height: vp.height,
+      iw,
+      sw,
+      hasOverflow: sw > iw,
+      uncontainedCount: uncontained.length,
+      uncontained: uncontained.slice(0, 5),
+    }};
+  }} catch (e) {{
+    RESULTS[idx] = {{ name: vp.name, width: vp.width, height: vp.height, error: e.message }};
   }}
-}};
-</script></body></html>'''
-    tmp = tempfile.NamedTemporaryFile(suffix='.html', delete=False, mode='w', encoding='utf-8')
-    tmp.write(wrapper)
-    tmp.close()
-    cmd = [
-        chrome,
-        '--headless=new', '--disable-gpu', '--no-sandbox',
-        '--disable-remote-fonts', '--disable-dev-shm-usage',
-        '--allow-file-access-from-files',
-        f'--window-size={max(500, width + 50)},{height + 50}',
-        '--dump-dom',
-        f'file://{tmp.name}'
-    ]
+  settled += 1;
+  finalizeIfDone();
+}}
+</script></head><body style="margin:0;background:#000">
+{iframes_html}
+</body></html>'''
+
+    max_width = max(width for width, _, _ in viewports)
+    max_height = max(height for _, height, _ in viewports)
+    tmp = tempfile.NamedTemporaryFile(prefix="e2e-mobile-", suffix='.html', delete=False, mode='w', encoding='utf-8')
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        tmp.write(wrapper)
+        tmp.close()
+        with chrome_profile_dir() as profile_dir:
+            cmd = [
+                chrome,
+                '--headless=new', '--disable-gpu', '--no-sandbox',
+                '--disable-remote-fonts', '--disable-dev-shm-usage',
+                '--allow-file-access-from-files',
+                f'--user-data-dir={profile_dir}',
+                f'--window-size={max(500, max_width + 50)},{max_height + 50}',
+                '--dump-dom',
+                f'file://{tmp.name}'
+            ]
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+            except subprocess.TimeoutExpired:
+                lines = [
+                    f'❌ FAIL: {device_name} mobile audit timed out'
+                    for _, _, device_name in viewports
+                ]
+                return False, lines
+            except Exception as e:
+                lines = [
+                    f'❌ FAIL: {device_name} mobile audit error: {e}'
+                    for _, _, device_name in viewports
+                ]
+                return False, lines
     finally:
         if os.path.exists(tmp.name):
             try:
                 os.unlink(tmp.name)
-            except Exception:
+            except OSError:
                 pass
 
-    m = re.search(r'<div id="MOBILE_AUDIT">(.*?)</div>', res.stdout)
-    if m:
-        data = json.loads(m.group(1))
-        if data.get('error'):
-            print(f'❌ FAIL: {device_name} audit error: {data["error"]}')
-            return False
-        if data.get('hasOverflow') or data.get('uncontainedCount', 0) > 0:
-            print(f'❌ FAIL: {device_name} horizontal overflow detected: {data}')
-            return False
-        print(f'  ✅ {device_name} Viewport ({width}x{height}): Zero horizontal blowout, 100% contained')
-        return True
-    print(f'❌ FAIL: {device_name} mobile audit failed to execute')
-    return False
+    lines = []
+    if res.returncode != 0:
+        for _, _, device_name in viewports:
+            lines.append(f'❌ FAIL: {device_name} mobile audit failed to execute')
+        return False, lines
+
+    m = re.search(r'<div id="MOBILE_AUDIT">(.*?)</div>', res.stdout, re.DOTALL)
+    if not m:
+        for _, _, device_name in viewports:
+            lines.append(f'❌ FAIL: {device_name} mobile audit failed to execute')
+        return False, lines
+
+    try:
+        results = json.loads(html.unescape(m.group(1)))
+    except json.JSONDecodeError:
+        for _, _, device_name in viewports:
+            lines.append(f'❌ FAIL: {device_name} mobile audit failed to execute')
+        return False, lines
+
+    if not isinstance(results, list) or len(results) != len(viewports):
+        for _, _, device_name in viewports:
+            lines.append(f'❌ FAIL: {device_name} mobile audit failed to execute')
+        return False, lines
+
+    all_passed = True
+    for (width, height, device_name), data in zip(viewports, results):
+        if not isinstance(data, dict):
+            lines.append(f'❌ FAIL: {device_name} mobile audit failed to execute')
+            all_passed = False
+        elif data.get('error'):
+            lines.append(f'❌ FAIL: {device_name} audit error: {data["error"]}')
+            all_passed = False
+        elif data.get('hasOverflow') or data.get('uncontainedCount', 0) > 0:
+            lines.append(f'❌ FAIL: {device_name} horizontal overflow detected: {data}')
+            all_passed = False
+        else:
+            lines.append(f'  ✅ {device_name} Viewport ({width}x{height}): Zero horizontal blowout, 100% contained')
+
+    return all_passed, lines
 
 def resolve_target_pages(repo_dir, cli_args):
     if cli_args:
@@ -231,49 +333,52 @@ def resolve_target_pages(repo_dir, cli_args):
 
 
 def audit_page(chrome, html_path, strict=False):
+    lines = []
     if not os.path.exists(html_path):
-        print(f"❌ Error: HTML file not found at {html_path}")
-        return False
+        lines.append(f"❌ Error: HTML file not found at {html_path}")
+        return False, lines
 
-    print(f"  📄 Target File:   {html_path}")
+    lines.append(f"  📄 Target File:   {html_path}")
 
     # 1. Dump DOM after browser executes all JavaScript
-    cmd_dom = [
-        chrome,
-        "--headless=new",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--disable-remote-fonts",
-        "--disable-dev-shm-usage",
-        "--disable-features=Translate,OptimizationHints,MediaRouter",
-        "--dump-dom",
-        f"file://{html_path}"
-    ]
+    with chrome_profile_dir() as profile_dir:
+        cmd_dom = [
+            chrome,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--disable-remote-fonts",
+            "--disable-dev-shm-usage",
+            "--disable-features=Translate,OptimizationHints,MediaRouter",
+            f"--user-data-dir={profile_dir}",
+            "--dump-dom",
+            f"file://{html_path}"
+        ]
 
-    try:
-        res = subprocess.run(cmd_dom, capture_output=True, text=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        print(f"❌ FAIL: Headless Chrome timed out while loading {html_path}")
-        return False
-    except Exception as e:
-        print(f"❌ FAIL: Error launching Chrome: {e}")
-        return False
+        try:
+            res = subprocess.run(cmd_dom, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            lines.append(f"❌ FAIL: Headless Chrome timed out while loading {html_path}")
+            return False, lines
+        except Exception as e:
+            lines.append(f"❌ FAIL: Error launching Chrome: {e}")
+            return False, lines
 
     if res.returncode != 0:
-        print(f"❌ FAIL: Chrome exited with non-zero status code: {res.returncode}")
-        print(res.stderr)
-        return False
+        lines.append(f"❌ FAIL: Chrome exited with non-zero status code: {res.returncode}")
+        lines.append(res.stderr)
+        return False, lines
 
     rendered_html = res.stdout
 
     # Audit 1: Uncaught Console Errors
     uncaught_errors = [line for line in res.stderr.splitlines() if "Uncaught " in line]
     if uncaught_errors:
-        print(f"❌ FAIL: Uncaught exceptions detected in browser runtime:")
+        lines.append("❌ FAIL: Uncaught exceptions detected in browser runtime:")
         for err in uncaught_errors:
-            print(f"   {err}")
-        return False
-    print("  ✅ Browser Runtime: Zero uncaught exceptions or script errors")
+            lines.append(f"   {err}")
+        return False, lines
+    lines.append("  ✅ Browser Runtime: Zero uncaught exceptions or script errors")
 
     # Audit 2: KaTeX Math Rendering in Real DOM
     with open(html_path, 'r', encoding='utf-8') as f:
@@ -283,69 +388,71 @@ def audit_page(chrome, html_path, strict=False):
     katex_count = rendered_html.count('class="katex"')
     if has_latex:
         if katex_count == 0:
-            print("❌ FAIL: No rendered KaTeX formulas found in live DOM despite LaTeX expressions present in body!")
-            return False
-        print(f"  ✅ KaTeX Live Engine: {katex_count} mathematical expressions rendered successfully")
+            lines.append("❌ FAIL: No rendered KaTeX formulas found in live DOM despite LaTeX expressions present in body!")
+            return False, lines
+        lines.append(f"  ✅ KaTeX Live Engine: {katex_count} mathematical expressions rendered successfully")
     else:
-        print(f"  ℹ️ KaTeX Live Engine: Document body contains no mathematical formulas (rendered {katex_count} formulas)")
+        lines.append(f"  ℹ️ KaTeX Live Engine: Document body contains no mathematical formulas (rendered {katex_count} formulas)")
 
     # Audit 3: Canvas Figure Lifecycle
     canvas_count = rendered_html.count('<canvas')
     if canvas_count == 0:
-        print("❌ FAIL: Zero canvas elements mounted in live DOM! Check OS.canvas / OS.boot wiring.")
-        return False
-    print(f"  ✅ Canvas Stages: {canvas_count} visualizer canvases mounted and running")
+        lines.append("❌ FAIL: Zero canvas elements mounted in live DOM! Check OS.canvas / OS.boot wiring.")
+        return False, lines
+    lines.append(f"  ✅ Canvas Stages: {canvas_count} visualizer canvases mounted and running")
 
     # Audit 4: Segmented Control & Pill Track Architecture
     seg_track_count = rendered_html.count('class="seg-track"')
     active_btn_count = rendered_html.count('aria-pressed="true"')
     if seg_track_count > 0:
         if active_btn_count < seg_track_count:
-            print(f"❌ FAIL: Mismatched active states ({active_btn_count} active buttons for {seg_track_count} segmented tracks)!")
-            return False
-        print(f"  ✅ Segmented Controls: {seg_track_count} pill tracks verified with high-contrast active states ({active_btn_count} active)")
+            lines.append(f"❌ FAIL: Mismatched active states ({active_btn_count} active buttons for {seg_track_count} segmented tracks)!")
+            return False, lines
+        lines.append(f"  ✅ Segmented Controls: {seg_track_count} pill tracks verified with high-contrast active states ({active_btn_count} active)")
 
     # Audit 5: Form Control Accessibility (Unique IDs & Label Bindings)
     ctrl_count, out_count, a11y_errors = audit_control_accessibility(rendered_html)
     if a11y_errors:
-        print(f"❌ FAIL: Control accessibility violations detected ({len(a11y_errors)}):")
+        lines.append(f"❌ FAIL: Control accessibility violations detected ({len(a11y_errors)}):")
         for err in a11y_errors:
-            print(f"   - {err}")
-        return False
-    print(f"  ✅ Control Accessibility: {ctrl_count} controls and {out_count} outputs verified with unique IDs and valid labels")
+            lines.append(f"   - {err}")
+        return False, lines
+    lines.append(f"  ✅ Control Accessibility: {ctrl_count} controls and {out_count} outputs verified with unique IDs and valid labels")
 
     # Audit 6: Pixel Rasterization & Layout Render Check
     tmp_shot = tempfile.NamedTemporaryFile(prefix="e2e-audit-", suffix=".png", delete=False)
     screenshot_path = tmp_shot.name
     tmp_shot.close()
-    cmd_shot = [
-        chrome,
-        "--headless=new",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--disable-remote-fonts",
-        "--disable-dev-shm-usage",
-        "--disable-features=Translate,OptimizationHints,MediaRouter",
-        f"--screenshot={screenshot_path}",
-        "--window-size=1200,900",
-        f"file://{html_path}"
-    ]
     try:
-        res_shot = subprocess.run(cmd_shot, capture_output=True, text=True, timeout=60)
+        with chrome_profile_dir() as profile_dir:
+            cmd_shot = [
+                chrome,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-remote-fonts",
+                "--disable-dev-shm-usage",
+                "--disable-features=Translate,OptimizationHints,MediaRouter",
+                f"--user-data-dir={profile_dir}",
+                f"--screenshot={screenshot_path}",
+                "--window-size=1200,900",
+                f"file://{html_path}"
+            ]
+            res_shot = subprocess.run(cmd_shot, capture_output=True, text=True, timeout=60)
         if res_shot.returncode == 0 and os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 30000:
             file_size_kb = os.path.getsize(screenshot_path) // 1024
-            print(f"  ✅ Pixel Rasterization: Compositor rendered 1200x900 viewport successfully ({file_size_kb} KB)")
+            lines.append(f"  ✅ Pixel Rasterization: Compositor rendered 1200x900 viewport successfully ({file_size_kb} KB)")
         else:
             msg = "Screenshot render produced empty or truncated output."
             if strict:
-                print(f"❌ FAIL: {msg}")
-                return False
-            print(f"⚠️ Warning: {msg}")
+                lines.append(f"❌ FAIL: {msg}")
+                return False, lines
+            lines.append(f"⚠️ Warning: {msg}")
     except Exception as e:
         if strict:
-            print(f"❌ FAIL: Screenshot render failed: {e}")
-            return False
-        print(f"⚠️ Screenshot test skipped: {e}")
+            lines.append(f"❌ FAIL: Screenshot render failed: {e}")
+            return False, lines
+        lines.append(f"⚠️ Screenshot test skipped: {e}")
     finally:
         if os.path.exists(screenshot_path):
             try:
@@ -353,20 +460,35 @@ def audit_page(chrome, html_path, strict=False):
             except OSError:
                 pass
 
-    # Audit 7: Mobile Viewport Audit (iPhone 15 - 393x852)
-    if not check_mobile_viewport(chrome, html_path, 393, 852, "iPhone 15"):
-        return False
+    # Audits 7 & 8: Mobile Viewport Audits (iPhone 15 - 393x852, Pixel 9 Pro XL - 448x996)
+    mobile_passed, mobile_lines = check_mobile_viewports(chrome, html_path, MOBILE_VIEWPORTS)
+    lines.extend(mobile_lines)
+    if not mobile_passed:
+        return False, lines
 
-    # Audit 8: Mobile Viewport Audit (Pixel 9 Pro XL - 448x996)
-    if not check_mobile_viewport(chrome, html_path, 448, 996, "Pixel 9 Pro XL"):
-        return False
-
-    print("")
-    return True
+    lines.append("")
+    return True, lines
 
 
 def is_ci_environment():
     return os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
+
+
+def positive_int(value):
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid positive integer value: {value!r}") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError(f"--workers must be >= 1, got {parsed}")
+    return parsed
+
+
+def resolve_worker_count(requested_workers, page_count):
+    max_needed = max(1, page_count)
+    if requested_workers is None:
+        return min(4, os.cpu_count() or 1, max_needed)
+    return min(requested_workers, max_needed)
 
 
 def parse_args(argv):
@@ -377,6 +499,12 @@ def parse_args(argv):
         "--strict",
         action="store_true",
         help="Fail strictly if headless Chrome is unavailable or screenshot rendering fails (enabled automatically when CI=true).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=positive_int,
+        default=None,
+        help="Number of concurrent page audit workers (>= 1; defaults to min(4, cpu_count, pages)).",
     )
     parser.add_argument(
         "pages",
@@ -400,17 +528,39 @@ def run_audit(argv=None):
 
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     target_pages = resolve_target_pages(repo_dir, args.pages)
+    workers = resolve_worker_count(args.workers, len(target_pages))
 
     print("\n======================================================")
     print("STAGE 3: HEADLESS CHROME E2E AUDIT & PIXEL RASTER")
     print("======================================================")
     print(f"  🌐 Chrome Binary: {chrome}")
-    print(f"  📚 Pages to Audit: {len(target_pages)}\n")
+    print(f"  📚 Pages to Audit: {len(target_pages)}")
+    print(f"  ⚙️  Workers: {workers}\n")
 
     failed_pages = []
-    for html_path in target_pages:
-        if not audit_page(chrome, html_path, strict=strict):
-            failed_pages.append(html_path)
+    if workers == 1:
+        for html_path in target_pages:
+            passed, lines = audit_page(chrome, html_path, strict=strict)
+            for line in lines:
+                print(line)
+            if not passed:
+                failed_pages.append(html_path)
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [
+                executor.submit(audit_page, chrome, html_path, strict=strict)
+                for html_path in target_pages
+            ]
+            for html_path, future in zip(target_pages, futures):
+                try:
+                    passed, lines = future.result()
+                except Exception as e:
+                    passed = False
+                    lines = [f"❌ FAIL: Unexpected error auditing {html_path}: {e}"]
+                for line in lines:
+                    print(line)
+                if not passed:
+                    failed_pages.append(html_path)
 
     if failed_pages:
         print(f"\n❌ STAGE 3 FAILED: {len(failed_pages)} of {len(target_pages)} page(s) failed audit.\n")
