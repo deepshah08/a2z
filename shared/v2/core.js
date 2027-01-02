@@ -297,12 +297,90 @@
   };
 
   /* ---------- High-DPI Responsive Canvas ---------- */
+  function slugifyAccessibleId(raw) {
+    return String(raw || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+  }
+
+  function ensureAccessibleId(el, prefix, slugSource) {
+    const existing = el.getAttribute('id');
+    if (existing && existing.trim()) {
+      return existing.trim();
+    }
+    const slug = slugifyAccessibleId(slugSource);
+    const base = slug ? `${prefix}-${slug}` : prefix;
+    let candidate = base;
+    let suffix = 2;
+    const hasDomLookup = typeof document !== 'undefined' && typeof document.getElementById === 'function';
+    while (hasDomLookup && document.getElementById(candidate)) {
+      candidate = `${base}-${suffix}`;
+      suffix += 1;
+    }
+    el.setAttribute('id', candidate);
+    return candidate;
+  }
+
+  function findNearestSectionHeading(host) {
+    const section = host && typeof host.closest === 'function' ? host.closest('section') : null;
+    if (!section || typeof section.querySelectorAll !== 'function') return null;
+    const headings = Array.from(section.querySelectorAll('h2, h3, h4')).filter(
+      (h) => h.textContent && h.textContent.trim().length > 0
+    );
+    if (!headings.length) return null;
+    if (typeof Node !== 'undefined' && typeof host.compareDocumentPosition === 'function') {
+      let preceding = null;
+      for (const h of headings) {
+        if (h.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING) {
+          preceding = h;
+        }
+      }
+      if (preceding) return preceding;
+    }
+    return headings[0];
+  }
+
+  function formatVizFallbackLabel(vizName) {
+    const cleaned = String(vizName || '')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) return 'Interactive diagram';
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1) + ' diagram';
+  }
+
   OS.canvas = function (host, opts) {
+    opts = opts || {};
     const stage = OS.el('div', { class: 'stage' });
     const c = OS.el('canvas', { class: 'viz-canvas' });
-    if (opts.label) {
+    if (opts.decorative === true) {
+      c.setAttribute('aria-hidden', 'true');
+    } else {
       c.setAttribute('role', 'img');
-      c.setAttribute('aria-label', opts.label);
+      const explicitLabel = opts.label != null ? String(opts.label).trim() : '';
+      if (explicitLabel) {
+        c.setAttribute('aria-label', explicitLabel);
+      } else {
+        const fig = host && typeof host.closest === 'function' ? host.closest('figure') : null;
+        const vizName = fig ? (fig.getAttribute('data-viz') || '') : '';
+        const figcaption = fig
+          ? (fig.querySelector(':scope > figcaption') || fig.querySelector('figcaption'))
+          : null;
+        if (figcaption && figcaption.textContent && figcaption.textContent.trim().length > 0) {
+          const capId = ensureAccessibleId(figcaption, 'viz-caption', vizName);
+          c.setAttribute('aria-labelledby', capId);
+        } else {
+          const heading = findNearestSectionHeading(host);
+          if (heading) {
+            const headingId = ensureAccessibleId(heading, 'viz-heading', vizName || heading.textContent);
+            c.setAttribute('aria-labelledby', headingId);
+          } else {
+            c.setAttribute('aria-label', formatVizFallbackLabel(vizName));
+          }
+        }
+      }
     }
     stage.appendChild(c);
     host.appendChild(stage);

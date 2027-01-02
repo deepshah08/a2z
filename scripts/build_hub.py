@@ -177,6 +177,314 @@ def validate_search_examples(
         )
 
 
+class _VizFigureParser(HTMLParser):
+    """Extract all figure[data-viz] elements and their direct figcaption text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.figures: list[dict[str, str | bool]] = []
+        self._depth = 0
+        self._fig_stack: list[dict[str, object]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._depth += 1
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        if tag_l == "figure" and "data-viz" in attr_map:
+            self._fig_stack.append({
+                "viz": attr_map["data-viz"].strip(),
+                "depth": self._depth,
+                "in_cap": False,
+                "cap_depth": 0,
+                "cap_buf": [],
+                "has_cap": False,
+            })
+        elif tag_l == "figcaption" and self._fig_stack:
+            top = self._fig_stack[-1]
+            if not top["in_cap"]:
+                top["in_cap"] = True
+                top["cap_depth"] = self._depth
+                top["has_cap"] = True
+
+    def handle_data(self, data: str) -> None:
+        if self._fig_stack:
+            top = self._fig_stack[-1]
+            if top["in_cap"]:
+                cap_buf = top["cap_buf"]
+                if isinstance(cap_buf, list):
+                    cap_buf.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        if self._fig_stack:
+            top = self._fig_stack[-1]
+            if tag_l == "figcaption" and top["in_cap"] and self._depth == top["cap_depth"]:
+                top["in_cap"] = False
+            elif tag_l == "figure" and self._depth == top["depth"]:
+                cap_buf = top["cap_buf"]
+                cap_text = " ".join("".join(cap_buf).split()) if isinstance(cap_buf, list) else ""
+                self.figures.append({
+                    "viz": str(top["viz"]),
+                    "has_figcaption": bool(top["has_cap"]),
+                    "caption_text": cap_text,
+                })
+                self._fig_stack.pop()
+        self._depth = max(0, self._depth - 1)
+
+
+def _skip_js_ws_and_comments(src: str, pos: int) -> int:
+    n = len(src)
+    while pos < n:
+        ch = src[pos]
+        if ch.isspace():
+            pos += 1
+        elif src.startswith("//", pos):
+            nl = src.find("\n", pos + 2)
+            pos = n if nl == -1 else nl + 1
+        elif src.startswith("/*", pos):
+            end = src.find("*/", pos + 2)
+            pos = n if end == -1 else end + 2
+        else:
+            break
+    return pos
+
+
+def _scan_js_string(src: str, pos: int) -> tuple[str, int]:
+    """Scan a JS string literal starting at pos; return (raw_inner_text, next_pos)."""
+    quote = src[pos]
+    pos += 1
+    out: list[str] = []
+    n = len(src)
+    while pos < n:
+        ch = src[pos]
+        if ch == "\\" and pos + 1 < n:
+            out.append(src[pos + 1])
+            pos += 2
+            continue
+        if ch == quote:
+            return "".join(out), pos + 1
+        out.append(ch)
+        pos += 1
+    return "".join(out), n
+
+
+def _scan_balanced_delim(src: str, pos: int, open_ch: str, close_ch: str) -> int:
+    """Given src[pos] == open_ch, return index right after matching close_ch (or len(src))."""
+    n = len(src)
+    depth = 0
+    while pos < n:
+        ch = src[pos]
+        if ch in ("'", '"', "`"):
+            _, pos = _scan_js_string(src, pos)
+            continue
+        if src.startswith("//", pos):
+            nl = src.find("\n", pos + 2)
+            pos = n if nl == -1 else nl + 1
+            continue
+        if src.startswith("/*", pos):
+            end = src.find("*/", pos + 2)
+            pos = n if end == -1 else end + 2
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return pos + 1
+        pos += 1
+    return n
+
+
+def _extract_js_register_bodies(js_source: str) -> dict[str, list[str]]:
+    """Map visualizer name -> list of OS.register(name, ...) call bodies."""
+    bodies: dict[str, list[str]] = {}
+    for m in re.finditer(r"\bOS\.register\s*\(", js_source):
+        open_idx = m.end() - 1
+        pos = _skip_js_ws_and_comments(js_source, m.end())
+        if pos >= len(js_source) or js_source[pos] not in ("'", '"', "`"):
+            continue
+        viz_name, _ = _scan_js_string(js_source, pos)
+        end_idx = _scan_balanced_delim(js_source, open_idx, "(", ")")
+        bodies.setdefault(viz_name, []).append(js_source[open_idx:end_idx])
+    return bodies
+
+
+def _canvas_opts_has_explicit_a11y(opts_src: str) -> bool:
+    """Return True if an OS.canvas options object literal sets non-empty label or decorative: true."""
+    inner = opts_src.strip()
+    if not (inner.startswith("{") and inner.endswith("}")):
+        return False
+    body = inner[1:-1]
+    n = len(body)
+    pos = 0
+    depth_brace = 0
+    depth_paren = 0
+    depth_bracket = 0
+
+    while pos < n:
+        pos = _skip_js_ws_and_comments(body, pos)
+        if pos >= n:
+            break
+        if depth_brace == 0 and depth_paren == 0 and depth_bracket == 0:
+            key = ""
+            if body[pos] in ("'", '"'):
+                key, next_pos = _scan_js_string(body, pos)
+            else:
+                km = re.match(r"[A-Za-z_$][A-Za-z0-9_$]*", body[pos:])
+                if km:
+                    key = km.group(0)
+                    next_pos = pos + len(key)
+                else:
+                    next_pos = pos
+            if key:
+                colon_pos = _skip_js_ws_and_comments(body, next_pos)
+                if colon_pos < n and body[colon_pos] == ":":
+                    val_start = _skip_js_ws_and_comments(body, colon_pos + 1)
+                    if key == "decorative":
+                        if re.match(r"true\b", body[val_start:]):
+                            return True
+                    elif key == "label":
+                        if val_start < n and body[val_start] in ("'", '"', "`"):
+                            label_text, _ = _scan_js_string(body, val_start)
+                            if label_text.strip():
+                                return True
+                        elif val_start < n and not re.match(r"(?:null|undefined|false)\b", body[val_start:]):
+                            return True
+
+        ch = body[pos]
+        if ch in ("'", '"', "`"):
+            _, pos = _scan_js_string(body, pos)
+            continue
+        if ch == "{":
+            depth_brace += 1
+        elif ch == "}":
+            depth_brace = max(0, depth_brace - 1)
+        elif ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            depth_paren = max(0, depth_paren - 1)
+        elif ch == "[":
+            depth_bracket += 1
+        elif ch == "]":
+            depth_bracket = max(0, depth_bracket - 1)
+        pos += 1
+    return False
+
+
+def _extract_canvas_second_args(register_body: str) -> list[str]:
+    """Extract the raw second-argument source string for each OS.canvas(host, opts) call."""
+    args: list[str] = []
+    for m in re.finditer(r"\bOS\.canvas\s*\(", register_body):
+        open_idx = m.end() - 1
+        end_idx = _scan_balanced_delim(register_body, open_idx, "(", ")")
+        call_inner = register_body[m.end(): max(m.end(), end_idx - 1)]
+        # Split top-level arguments by comma
+        pos = 0
+        n = len(call_inner)
+        depth_b = depth_p = depth_k = 0
+        comma_idx = -1
+        while pos < n:
+            ch = call_inner[pos]
+            if ch in ("'", '"', "`"):
+                _, pos = _scan_js_string(call_inner, pos)
+                continue
+            if call_inner.startswith("//", pos):
+                nl = call_inner.find("\n", pos + 2)
+                pos = n if nl == -1 else nl + 1
+                continue
+            if call_inner.startswith("/*", pos):
+                end = call_inner.find("*/", pos + 2)
+                pos = n if end == -1 else end + 2
+                continue
+            if ch == "{":
+                depth_b += 1
+            elif ch == "}":
+                depth_b = max(0, depth_b - 1)
+            elif ch == "(":
+                depth_p += 1
+            elif ch == ")":
+                depth_p = max(0, depth_p - 1)
+            elif ch == "[":
+                depth_k += 1
+            elif ch == "]":
+                depth_k = max(0, depth_k - 1)
+            elif ch == "," and depth_b == 0 and depth_p == 0 and depth_k == 0:
+                comma_idx = pos
+                break
+            pos += 1
+        if comma_idx == -1:
+            args.append("")
+        else:
+            args.append(call_inner[comma_idx + 1:].strip())
+    return args
+
+
+def validate_canvas_accessibility(
+    topics: list[dict],
+    root: pathlib.Path = ROOT,
+) -> None:
+    """Verify every figure[data-viz] has a non-empty <figcaption> or explicit OS.canvas label/decorative."""
+    errors: list[str] = []
+
+    for topic in topics:
+        slug = topic["slug"]
+        idx_path = root / "topics" / slug / "index.html"
+        rel_html = idx_path.relative_to(root)
+        topic_html = idx_path.read_text(encoding="utf-8")
+
+        parser = _VizFigureParser()
+        parser.feed(topic_html)
+        parser.close()
+
+        uncaptioned = [fig for fig in parser.figures if not fig["caption_text"]]
+        if not uncaptioned:
+            continue
+
+        # Load JS visualizer files for this topic only when needed
+        assets_dir = root / "topics" / slug / "assets"
+        js_files: list[pathlib.Path] = []
+        seen_paths: set[pathlib.Path] = set()
+        for name in topic.get("vizFiles", []):
+            p = assets_dir / name
+            if p.exists() and p not in seen_paths:
+                js_files.append(p)
+                seen_paths.add(p)
+        if assets_dir.exists():
+            for p in sorted(assets_dir.glob("viz-*.js")):
+                if p not in seen_paths:
+                    js_files.append(p)
+                    seen_paths.add(p)
+
+        reg_bodies: dict[str, list[str]] = {}
+        for jf in js_files:
+            js_text = jf.read_text(encoding="utf-8")
+            for viz_name, blocks in _extract_js_register_bodies(js_text).items():
+                reg_bodies.setdefault(viz_name, []).extend(blocks)
+
+        for fig in uncaptioned:
+            viz_name = str(fig["viz"])
+            blocks = reg_bodies.get(viz_name, [])
+            canvas_opts_list: list[str] = []
+            for block in blocks:
+                canvas_opts_list.extend(_extract_canvas_second_args(block))
+
+            has_explicit = bool(canvas_opts_list) and all(
+                _canvas_opts_has_explicit_a11y(opts_src) for opts_src in canvas_opts_list
+            )
+            if not has_explicit:
+                cap_reason = "empty <figcaption>" if fig["has_figcaption"] else "missing <figcaption>"
+                errors.append(
+                    f"{rel_html}: figure[data-viz=\"{viz_name}\"] has {cap_reason} "
+                    f"and no corresponding OS.canvas(...) call with non-empty opts.label or opts.decorative: true"
+                )
+
+    if errors:
+        detail = "\n  - ".join(errors)
+        raise ValueError(
+            f"Build check failed: canvas accessibility violations detected ({len(errors)}):\n  - {detail}"
+        )
+
+
 def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) -> str:
     """Build the unified top switcher navbar HTML."""
     brand_cls = "a2z-hub-brand"
@@ -1041,6 +1349,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
 def main() -> None:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     topics = data["topics"]
+    validate_canvas_accessibility(topics)
     chapter_index = build_hub_index(topics)
     total_indexed = sum(len(v) for v in chapter_index.values())
     for t in topics:
