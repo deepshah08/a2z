@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 import json
 import pathlib
 import re
+from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_PATH = ROOT / "topics.json"
@@ -174,6 +175,813 @@ def validate_search_examples(
     if missing:
         raise ValueError(
             f"Build check failed: {label} example(s) matched 0 topic cards: {', '.join(missing)}"
+        )
+
+
+_HTML_VOID_ELEMENTS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
+
+
+class _VizFigureParser(HTMLParser):
+    """Extract all figure[data-viz] elements and their direct figcaption text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.figures: list[dict[str, str | bool]] = []
+        self._tag_stack: list[str] = []
+        self._fig_stack: list[dict[str, object]] = []
+
+    def _emit_figure(self, fig: dict[str, object]) -> None:
+        viz = fig["viz"]
+        if viz is None:
+            return
+        cap_buf = fig["cap_buf"]
+        cap_text = " ".join("".join(cap_buf).split()) if isinstance(cap_buf, list) else ""
+        self.figures.append({
+            "viz": str(viz),
+            "has_figcaption": bool(fig["has_cap"]),
+            "caption_text": cap_text,
+        })
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        if tag_l in _HTML_VOID_ELEMENTS:
+            if tag_l == "br" and self._fig_stack and self._fig_stack[-1]["in_cap"]:
+                cap_buf = self._fig_stack[-1]["cap_buf"]
+                if isinstance(cap_buf, list):
+                    cap_buf.append(" ")
+            return
+        parent_tag = self._tag_stack[-1] if self._tag_stack else None
+        self._tag_stack.append(tag_l)
+        attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        if tag_l == "figure":
+            self._fig_stack.append({
+                "viz": attr_map["data-viz"].strip() if "data-viz" in attr_map else None,
+                "in_cap": False,
+                "cap_buf": [],
+                "has_cap": False,
+            })
+        elif tag_l == "figcaption" and self._fig_stack and parent_tag == "figure":
+            top = self._fig_stack[-1]
+            if not top["has_cap"]:
+                top["in_cap"] = True
+                top["has_cap"] = True
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        if tag_l == "br" and self._fig_stack and self._fig_stack[-1]["in_cap"]:
+            cap_buf = self._fig_stack[-1]["cap_buf"]
+            if isinstance(cap_buf, list):
+                cap_buf.append(" ")
+            return
+        if tag_l == "figure":
+            attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+            if "data-viz" in attr_map:
+                self.figures.append({
+                    "viz": attr_map["data-viz"].strip(),
+                    "has_figcaption": False,
+                    "caption_text": "",
+                })
+
+    def handle_data(self, data: str) -> None:
+        if self._fig_stack:
+            top = self._fig_stack[-1]
+            if top["in_cap"]:
+                cap_buf = top["cap_buf"]
+                if isinstance(cap_buf, list):
+                    cap_buf.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        if tag_l in _HTML_VOID_ELEMENTS:
+            return
+        if tag_l == "figcaption" and self._fig_stack and self._fig_stack[-1]["in_cap"]:
+            self._fig_stack[-1]["in_cap"] = False
+        elif tag_l == "figure" and self._fig_stack:
+            self._emit_figure(self._fig_stack.pop())
+        if tag_l in self._tag_stack:
+            while self._tag_stack and self._tag_stack.pop() != tag_l:
+                pass
+
+    def close(self) -> None:
+        super().close()
+        while self._fig_stack:
+            self._emit_figure(self._fig_stack.pop())
+
+
+class _JsToken(NamedTuple):
+    kind: str
+    value: str
+
+
+_JS_REGEX_PREV_KEYWORDS = frozenset({
+    "return", "case", "throw", "in", "of", "typeof", "void", "delete",
+    "instanceof", "new", "yield", "await", "else", "do",
+})
+_JS_REGEX_NON_PREV_PUNCTS = frozenset({")", "]", "++", "--"})
+_JS_MULTI_PUNCTS = (
+    "...", "===", "!==", ">>>", "&&=", "||=", "??=", "**=", "<<=", ">>=",
+    "=>", "?.", "&&", "||", "??", "++", "--", "==", "!=", "<=", ">=",
+    "+=", "-=", "*=", "/=", "%=", "**", "<<", ">>",
+)
+_JS_SIMPLE_ESCAPES = {
+    "n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v", "0": "\0",
+}
+
+
+def _decode_js_escape(src: str, pos: int) -> tuple[str, int]:
+    """Decode a JS escape starting after the backslash at pos."""
+    n = len(src)
+    if pos >= n:
+        return "", n
+    ch = src[pos]
+    if ch == "\r":
+        return "", pos + 2 if (pos + 1 < n and src[pos + 1] == "\n") else pos + 1
+    if ch == "\n":
+        return "", pos + 1
+    if ch in _JS_SIMPLE_ESCAPES:
+        return _JS_SIMPLE_ESCAPES[ch], pos + 1
+    if ch == "x" and pos + 2 < n:
+        hex_part = src[pos + 1:pos + 3]
+        try:
+            return chr(int(hex_part, 16)), pos + 3
+        except ValueError:
+            return ch, pos + 1
+    if ch == "u":
+        if pos + 1 < n and src[pos + 1] == "{":
+            end = src.find("}", pos + 2)
+            if end != -1:
+                try:
+                    return chr(int(src[pos + 2:end], 16)), end + 1
+                except ValueError:
+                    pass
+        elif pos + 4 < n:
+            hex_part = src[pos + 1:pos + 5]
+            try:
+                return chr(int(hex_part, 16)), pos + 5
+            except ValueError:
+                pass
+    return ch, pos + 1
+
+
+def _scan_js_template_segment(src: str, pos: int) -> tuple[str, str, int]:
+    """Scan template text starting at pos until unescaped '`' or '${'."""
+    n = len(src)
+    out: list[str] = []
+    while pos < n:
+        ch = src[pos]
+        if ch == "\\":
+            decoded, pos = _decode_js_escape(src, pos + 1)
+            out.append(decoded)
+            continue
+        if ch == "`":
+            return "END", "".join(out), pos + 1
+        if ch == "$" and pos + 1 < n and src[pos + 1] == "{":
+            return "EXPR", "".join(out), pos + 2
+        out.append(ch)
+        pos += 1
+    return "END", "".join(out), n
+
+
+def _tokenize_js(src: str) -> list[_JsToken]:
+    """Tokenize JavaScript source into typed tokens, skipping whitespace and comments."""
+    tokens: list[_JsToken] = []
+    n = len(src)
+    pos = 0
+    template_brace_stack: list[int] = []
+
+    while pos < n:
+        ch = src[pos]
+        if ch.isspace():
+            pos += 1
+            continue
+        if src.startswith("//", pos):
+            nl = src.find("\n", pos + 2)
+            pos = n if nl == -1 else nl + 1
+            continue
+        if src.startswith("/*", pos):
+            end = src.find("*/", pos + 2)
+            pos = n if end == -1 else end + 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            pos += 1
+            buf: list[str] = []
+            while pos < n:
+                c = src[pos]
+                if c == "\\":
+                    decoded, pos = _decode_js_escape(src, pos + 1)
+                    buf.append(decoded)
+                    continue
+                if c == quote:
+                    pos += 1
+                    break
+                buf.append(c)
+                pos += 1
+            tokens.append(_JsToken("STRING", "".join(buf)))
+            continue
+        if ch == "`":
+            term, text, pos = _scan_js_template_segment(src, pos + 1)
+            if term == "END":
+                tokens.append(_JsToken("TEMPLATE_SIMPLE", text))
+            else:
+                tokens.append(_JsToken("TEMPLATE_HEAD", text))
+                template_brace_stack.append(0)
+            continue
+        if ch == "{":
+            if template_brace_stack:
+                template_brace_stack[-1] += 1
+            tokens.append(_JsToken("PUNCT", "{"))
+            pos += 1
+            continue
+        if ch == "}":
+            if template_brace_stack and template_brace_stack[-1] == 0:
+                template_brace_stack.pop()
+                term, text, pos = _scan_js_template_segment(src, pos + 1)
+                if term == "END":
+                    tokens.append(_JsToken("TEMPLATE_TAIL", text))
+                else:
+                    tokens.append(_JsToken("TEMPLATE_MIDDLE", text))
+                    template_brace_stack.append(0)
+                continue
+            if template_brace_stack:
+                template_brace_stack[-1] -= 1
+            tokens.append(_JsToken("PUNCT", "}"))
+            pos += 1
+            continue
+        if ch == "/":
+            prev = tokens[-1] if tokens else None
+            can_regex = (
+                prev is None
+                or (prev.kind == "PUNCT" and prev.value not in _JS_REGEX_NON_PREV_PUNCTS)
+                or (prev.kind == "IDENT" and prev.value in _JS_REGEX_PREV_KEYWORDS)
+                or prev.kind in ("TEMPLATE_HEAD", "TEMPLATE_MIDDLE")
+            )
+            if can_regex:
+                start = pos
+                pos += 1
+                in_class = False
+                while pos < n:
+                    c = src[pos]
+                    if c == "\\" and pos + 1 < n:
+                        pos += 2
+                        continue
+                    if c == "[":
+                        in_class = True
+                    elif c == "]":
+                        in_class = False
+                    elif c == "/" and not in_class:
+                        pos += 1
+                        while pos < n and src[pos].isalpha():
+                            pos += 1
+                        break
+                    elif c in ("\n", "\r"):
+                        break
+                    pos += 1
+                tokens.append(_JsToken("REGEX", src[start:pos]))
+                continue
+        if ch.isalpha() or ch in ("_", "$"):
+            start = pos
+            pos += 1
+            while pos < n and (src[pos].isalnum() or src[pos] in ("_", "$")):
+                pos += 1
+            tokens.append(_JsToken("IDENT", src[start:pos]))
+            continue
+        if ch.isdigit() or (ch == "." and pos + 1 < n and src[pos + 1].isdigit()):
+            start = pos
+            pos += 1
+            while pos < n and (src[pos].isalnum() or src[pos] in (".", "_")):
+                pos += 1
+            tokens.append(_JsToken("NUMBER", src[start:pos]))
+            continue
+        matched_punct = ""
+        for p in _JS_MULTI_PUNCTS:
+            if src.startswith(p, pos):
+                matched_punct = p
+                break
+        if matched_punct:
+            tokens.append(_JsToken("PUNCT", matched_punct))
+            pos += len(matched_punct)
+        else:
+            tokens.append(_JsToken("PUNCT", ch))
+            pos += 1
+    return tokens
+
+
+def _find_matching_delim(
+    tokens: list[_JsToken],
+    start_idx: int,
+    open_val: str,
+    close_val: str,
+) -> int:
+    """Return index of matching close delimiter for tokens[start_idx], or -1."""
+    depth = 0
+    for i in range(start_idx, len(tokens)):
+        tok = tokens[i]
+        if tok.kind == "PUNCT":
+            if tok.value == open_val:
+                depth += 1
+            elif tok.value == close_val:
+                depth -= 1
+                if depth == 0:
+                    return i
+    return -1
+
+
+def _find_template_tail(tokens: list[_JsToken], head_idx: int) -> int:
+    """Return index of matching TEMPLATE_TAIL for tokens[head_idx] == TEMPLATE_HEAD, or -1."""
+    depth = 0
+    for i in range(head_idx, len(tokens)):
+        kind = tokens[i].kind
+        if kind == "TEMPLATE_HEAD":
+            depth += 1
+        elif kind == "TEMPLATE_TAIL":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _split_top_level(tokens: list[_JsToken], sep_val: str) -> list[list[_JsToken]]:
+    """Split token slice on PUNCT(sep_val) at top-level nesting depth."""
+    parts: list[list[_JsToken]] = []
+    cur: list[_JsToken] = []
+    depth_p = depth_b = depth_k = depth_t = 0
+    for tok in tokens:
+        if tok.kind == "TEMPLATE_HEAD":
+            depth_t += 1
+        elif tok.kind == "TEMPLATE_TAIL":
+            depth_t = max(0, depth_t - 1)
+        elif tok.kind == "PUNCT":
+            v = tok.value
+            if v == "(":
+                depth_p += 1
+            elif v == ")":
+                depth_p = max(0, depth_p - 1)
+            elif v == "{":
+                depth_b += 1
+            elif v == "}":
+                depth_b = max(0, depth_b - 1)
+            elif v == "[":
+                depth_k += 1
+            elif v == "]":
+                depth_k = max(0, depth_k - 1)
+            elif v == sep_val and depth_p == 0 and depth_b == 0 and depth_k == 0 and depth_t == 0:
+                parts.append(cur)
+                cur = []
+                continue
+        cur.append(tok)
+    parts.append(cur)
+    return parts
+
+
+def _extract_call_args(
+    tokens: list[_JsToken],
+    open_paren_idx: int,
+) -> tuple[list[list[_JsToken]], int]:
+    """Extract top-level argument token slices from a call starting at '('."""
+    close_idx = _find_matching_delim(tokens, open_paren_idx, "(", ")")
+    if close_idx == -1:
+        return [], len(tokens) - 1
+    inner = tokens[open_paren_idx + 1:close_idx]
+    if not inner:
+        return [], close_idx
+    args = _split_top_level(inner, ",")
+    if args and not args[-1]:
+        args.pop()
+    return args, close_idx
+
+
+def _scan_simple_expr(tokens: list[_JsToken], start_idx: int) -> tuple[list[_JsToken], int]:
+    """Scan a JS initializer expression starting at start_idx, handling ASI."""
+    n = len(tokens)
+    pos = start_idx
+    out: list[_JsToken] = []
+
+    def _consume_atom(idx: int) -> int:
+        if idx >= n:
+            return idx
+        tok = tokens[idx]
+        if tok.kind in ("STRING", "TEMPLATE_SIMPLE", "NUMBER", "IDENT", "REGEX"):
+            out.append(tok)
+            return idx + 1
+        if tok.kind == "TEMPLATE_HEAD":
+            tail = _find_template_tail(tokens, idx)
+            end = n if tail == -1 else tail + 1
+            out.extend(tokens[idx:end])
+            return end
+        if tok.kind == "PUNCT" and tok.value in ("{", "(", "["):
+            close_ch = {"{": "}", "(": ")", "[": "]"}[tok.value]
+            end_delim = _find_matching_delim(tokens, idx, tok.value, close_ch)
+            end = n if end_delim == -1 else end_delim + 1
+            out.extend(tokens[idx:end])
+            return end
+        return idx
+
+    pos = _consume_atom(pos)
+    while pos < n and tokens[pos].kind == "PUNCT" and tokens[pos].value == "+":
+        out.append(tokens[pos])
+        next_pos = _consume_atom(pos + 1)
+        if next_pos == pos + 1:
+            break
+        pos = next_pos
+    return out, pos
+
+
+def _collect_const_bindings(
+    tokens: list[_JsToken],
+    *,
+    skip_os_register: bool = False,
+) -> dict[str, list[_JsToken] | None]:
+    """Collect statically bound `const name = expr` declarations from a token slice."""
+    bindings: dict[str, list[_JsToken] | None] = {}
+    n = len(tokens)
+    i = 0
+    while i < n:
+        if skip_os_register and _is_os_member_call(tokens, i, "register"):
+            close_idx = _find_matching_delim(tokens, i + 3, "(", ")")
+            i = n if close_idx == -1 else close_idx + 1
+            continue
+        tok = tokens[i]
+        if tok.kind == "IDENT" and tok.value == "const":
+            j = i + 1
+            while j + 2 < n and tokens[j].kind == "IDENT" and tokens[j + 1] == _JsToken("PUNCT", "="):
+                name = tokens[j].value
+                expr, next_j = _scan_simple_expr(tokens, j + 2)
+                # Ensure the initializer wasn't followed by a binary operator (e.g. `true && false`)
+                if next_j < n and tokens[next_j].kind == "PUNCT" and tokens[next_j].value in (
+                    "&&", "||", "??", "?", "==", "===", "!=", "!==", "<", ">", "<=", ">=",
+                    "-", "*", "/", "%", ".", "?.", "(", "[",
+                ):
+                    bindings[name] = None
+                    break
+                if name in bindings:
+                    bindings[name] = None
+                else:
+                    bindings[name] = expr if expr else None
+                if next_j < n and tokens[next_j] == _JsToken("PUNCT", ","):
+                    j = next_j + 1
+                    continue
+                j = next_j
+                break
+            i = max(i + 1, j)
+            continue
+        i += 1
+    return bindings
+
+
+def _unwrap_parens(tokens: list[_JsToken]) -> list[_JsToken]:
+    while (
+        len(tokens) >= 2
+        and tokens[0] == _JsToken("PUNCT", "(")
+        and _find_matching_delim(tokens, 0, "(", ")") == len(tokens) - 1
+    ):
+        tokens = tokens[1:-1]
+    return tokens
+
+
+def _eval_static_true(
+    tokens: list[_JsToken],
+    env: dict[str, list[_JsToken] | None],
+    seen: frozenset[str] = frozenset(),
+) -> bool:
+    """Return True iff tokens statically evaluate to boolean literal `true`."""
+    tokens = _unwrap_parens(tokens)
+    if len(tokens) != 1 or tokens[0].kind != "IDENT":
+        return False
+    name = tokens[0].value
+    if name == "true":
+        return True
+    if name in env and name not in seen and env[name] is not None:
+        return _eval_static_true(env[name], env, seen | {name})
+    return False
+
+
+def _eval_static_string_literal(
+    tokens: list[_JsToken],
+    env: dict[str, list[_JsToken] | None],
+    seen: frozenset[str] = frozenset(),
+) -> str | None:
+    """Return exact string value if tokens statically evaluate to a plain string, else None."""
+    tokens = _unwrap_parens(tokens)
+    if len(tokens) == 1:
+        tok = tokens[0]
+        if tok.kind in ("STRING", "TEMPLATE_SIMPLE"):
+            return tok.value
+        if tok.kind == "IDENT" and tok.value in env and tok.value not in seen and env[tok.value] is not None:
+            return _eval_static_string_literal(env[tok.value], env, seen | {tok.value})
+    return None
+
+
+_JS_LOWER_THAN_PLUS_OPS = frozenset({
+    "?", ":", "&&", "||", "??", ",", "=", "+=", "-=", "*=", "/=", "%=",
+    "&&=", "||=", "??=", "==", "===", "!=", "!==", "<", ">", "<=", ">=",
+})
+
+
+def _has_top_level_punct(tokens: list[_JsToken], puncts: frozenset[str]) -> bool:
+    depth_p = depth_b = depth_k = depth_t = 0
+    for tok in tokens:
+        if tok.kind == "TEMPLATE_HEAD":
+            depth_t += 1
+        elif tok.kind == "TEMPLATE_TAIL":
+            depth_t = max(0, depth_t - 1)
+        elif tok.kind == "PUNCT":
+            v = tok.value
+            if v == "(":
+                depth_p += 1
+            elif v == ")":
+                depth_p = max(0, depth_p - 1)
+            elif v == "{":
+                depth_b += 1
+            elif v == "}":
+                depth_b = max(0, depth_b - 1)
+            elif v == "[":
+                depth_k += 1
+            elif v == "]":
+                depth_k = max(0, depth_k - 1)
+            elif v in puncts and depth_p == 0 and depth_b == 0 and depth_k == 0 and depth_t == 0:
+                return True
+    return False
+
+
+def _eval_static_nonempty_string(
+    tokens: list[_JsToken],
+    env: dict[str, list[_JsToken] | None],
+    seen: frozenset[str] = frozenset(),
+) -> bool:
+    """Return True iff tokens statically guarantee a non-empty (non-whitespace) string."""
+    tokens = _unwrap_parens(tokens)
+    if not tokens:
+        return False
+
+    # Handle top-level string concatenation `a + b + ...` (only when no lower-precedence op is present)
+    if not _has_top_level_punct(tokens, _JS_LOWER_THAN_PLUS_OPS):
+        plus_parts = _split_top_level(tokens, "+")
+        if len(plus_parts) > 1:
+            if any(not part for part in plus_parts):
+                return False
+            return any(_eval_static_nonempty_string(part, env, seen) for part in plus_parts)
+
+    if len(tokens) == 1:
+        tok = tokens[0]
+        if tok.kind in ("STRING", "TEMPLATE_SIMPLE"):
+            return bool(tok.value.strip())
+        if tok.kind == "IDENT":
+            name = tok.value
+            if name in env and name not in seen and env[name] is not None:
+                return _eval_static_nonempty_string(env[name], env, seen | {name})
+            return False
+        return False
+
+    # Handle template literal with `${...}` interpolation
+    if tokens[0].kind == "TEMPLATE_HEAD" and _find_template_tail(tokens, 0) == len(tokens) - 1:
+        depth = 0
+        expr_start = 1
+        for i, tok in enumerate(tokens):
+            if tok.kind == "TEMPLATE_HEAD":
+                if depth == 0:
+                    if tok.value.strip():
+                        return True
+                    expr_start = i + 1
+                depth += 1
+            elif tok.kind == "TEMPLATE_MIDDLE" and depth == 1:
+                if _eval_static_nonempty_string(tokens[expr_start:i], env, seen):
+                    return True
+                if tok.value.strip():
+                    return True
+                expr_start = i + 1
+            elif tok.kind == "TEMPLATE_TAIL":
+                depth -= 1
+                if depth == 0:
+                    if _eval_static_nonempty_string(tokens[expr_start:i], env, seen):
+                        return True
+                    if tok.value.strip():
+                        return True
+        return False
+
+    return False
+
+
+def _parse_object_literal_props(
+    tokens: list[_JsToken],
+    env: dict[str, list[_JsToken] | None],
+    seen: frozenset[str] = frozenset(),
+) -> dict[str, list[_JsToken] | None] | None:
+    """Parse top-level properties of a JS object literal (last key wins)."""
+    tokens = _unwrap_parens(tokens)
+    if (
+        len(tokens) < 2
+        or tokens[0] != _JsToken("PUNCT", "{")
+        or _find_matching_delim(tokens, 0, "{", "}") != len(tokens) - 1
+    ):
+        return None
+    inner = tokens[1:-1]
+    props: dict[str, list[_JsToken] | None] = {}
+    for entry in _split_top_level(inner, ","):
+        if not entry:
+            continue
+        # Handle spread `...obj`
+        if entry[0] == _JsToken("PUNCT", "..."):
+            spread_expr = entry[1:]
+            spread_props: dict[str, list[_JsToken] | None] | None = None
+            if len(spread_expr) == 1 and spread_expr[0].kind == "IDENT":
+                sname = spread_expr[0].value
+                if sname in env and sname not in seen and env[sname] is not None:
+                    spread_props = _parse_object_literal_props(env[sname], env, seen | {sname})
+            else:
+                spread_props = _parse_object_literal_props(spread_expr, env, seen)
+            if spread_props:
+                props.update(spread_props)
+            continue
+
+        # Handle shorthand `{ label }`
+        if len(entry) == 1 and entry[0].kind == "IDENT":
+            props[entry[0].value] = [entry[0]]
+            continue
+
+        # Handle getter/setter/method shorthand (not statically a label/decorative literal)
+        if (
+            len(entry) >= 3
+            and entry[0].kind == "IDENT"
+            and entry[0].value in ("get", "set")
+            and entry[1].kind == "IDENT"
+            and entry[2] == _JsToken("PUNCT", "(")
+        ):
+            props[entry[1].value] = None
+            continue
+        if len(entry) >= 2 and entry[0].kind in ("IDENT", "STRING") and entry[1] == _JsToken("PUNCT", "("):
+            props[entry[0].value] = None
+            continue
+
+        # Standard `key: value` or `['key']: value`
+        key_name: str | None = None
+        colon_idx = -1
+        if len(entry) >= 3 and entry[0].kind in ("IDENT", "STRING") and entry[1] == _JsToken("PUNCT", ":"):
+            key_name = entry[0].value
+            colon_idx = 1
+        elif (
+            len(entry) >= 5
+            and entry[0] == _JsToken("PUNCT", "[")
+            and entry[2] == _JsToken("PUNCT", "]")
+            and entry[3] == _JsToken("PUNCT", ":")
+            and entry[1].kind in ("STRING", "TEMPLATE_SIMPLE")
+        ):
+            key_name = entry[1].value
+            colon_idx = 3
+
+        if key_name is not None and colon_idx != -1:
+            props[key_name] = entry[colon_idx + 1:]
+
+    return props
+
+
+def _canvas_opts_has_explicit_a11y(
+    opts_tokens: list[_JsToken],
+    env: dict[str, list[_JsToken] | None],
+    seen: frozenset[str] = frozenset(),
+) -> bool:
+    """Return True iff OS.canvas opts statically sets non-empty label or decorative: true."""
+    opts_tokens = _unwrap_parens(opts_tokens)
+    if not opts_tokens:
+        return False
+    if len(opts_tokens) == 1 and opts_tokens[0].kind == "IDENT":
+        name = opts_tokens[0].value
+        if name in env and name not in seen and env[name] is not None:
+            return _canvas_opts_has_explicit_a11y(env[name], env, seen | {name})
+        return False
+
+    props = _parse_object_literal_props(opts_tokens, env, seen)
+    if props is None:
+        return False
+
+    dec_tokens = props.get("decorative")
+    if dec_tokens is not None and _eval_static_true(dec_tokens, env):
+        return True
+
+    label_tokens = props.get("label")
+    if label_tokens is not None and _eval_static_nonempty_string(label_tokens, env):
+        return True
+
+    return False
+
+
+def _is_os_member_call(tokens: list[_JsToken], idx: int, member: str) -> bool:
+    """Check if tokens[idx:] starts an `OS.<member>(` (or `window.OS.<member>(`) call."""
+    if idx + 3 >= len(tokens):
+        return False
+    if not (
+        tokens[idx] == _JsToken("IDENT", "OS")
+        and tokens[idx + 1] == _JsToken("PUNCT", ".")
+        and tokens[idx + 2] == _JsToken("IDENT", member)
+        and tokens[idx + 3] == _JsToken("PUNCT", "(")
+    ):
+        return False
+    if idx >= 1 and tokens[idx - 1] == _JsToken("PUNCT", "."):
+        return idx >= 2 and tokens[idx - 2] == _JsToken("IDENT", "window")
+    return True
+
+
+def _extract_js_register_calls(
+    js_source: str,
+) -> dict[str, list[tuple[list[_JsToken], dict[str, list[_JsToken] | None]]]]:
+    """Map visualizer name -> list of (register_body_tokens, const_env) tuples."""
+    tokens = _tokenize_js(js_source)
+    file_env = _collect_const_bindings(tokens, skip_os_register=True)
+    calls: dict[str, list[tuple[list[_JsToken], dict[str, list[_JsToken] | None]]]] = {}
+
+    for i in range(len(tokens)):
+        if _is_os_member_call(tokens, i, "register"):
+            args, close_idx = _extract_call_args(tokens, i + 3)
+            if not args:
+                continue
+            viz_name = _eval_static_string_literal(args[0], file_env)
+            if viz_name is None:
+                continue
+            body_tokens = tokens[i + 4:close_idx]
+            local_env = dict(file_env)
+            local_env.update(_collect_const_bindings(body_tokens))
+            calls.setdefault(viz_name, []).append((body_tokens, local_env))
+    return calls
+
+
+def _extract_canvas_second_args(register_tokens: list[_JsToken]) -> list[list[_JsToken]]:
+    """Extract the second-argument token slice for each OS.canvas(host, opts) call."""
+    args_list: list[list[_JsToken]] = []
+    for i in range(len(register_tokens)):
+        if _is_os_member_call(register_tokens, i, "canvas"):
+            call_args, _ = _extract_call_args(register_tokens, i + 3)
+            if len(call_args) >= 2:
+                args_list.append(call_args[1])
+            else:
+                args_list.append([])
+    return args_list
+
+
+def validate_canvas_accessibility(
+    topics: list[dict],
+    root: pathlib.Path = ROOT,
+) -> None:
+    """Verify every figure[data-viz] has a non-empty <figcaption> or explicit OS.canvas label/decorative."""
+    errors: list[str] = []
+
+    for topic in topics:
+        slug = topic["slug"]
+        idx_path = root / "topics" / slug / "index.html"
+        rel_html = idx_path.relative_to(root)
+        topic_html = idx_path.read_text(encoding="utf-8")
+
+        parser = _VizFigureParser()
+        parser.feed(topic_html)
+        parser.close()
+
+        uncaptioned = [fig for fig in parser.figures if not fig["caption_text"]]
+        if not uncaptioned:
+            continue
+
+        # Load JS visualizer files for this topic only when needed
+        assets_dir = root / "topics" / slug / "assets"
+        js_files: list[pathlib.Path] = []
+        seen_paths: set[pathlib.Path] = set()
+        for name in topic.get("vizFiles", []):
+            p = assets_dir / name
+            if p.exists() and p not in seen_paths:
+                js_files.append(p)
+                seen_paths.add(p)
+        if assets_dir.exists():
+            for p in sorted(assets_dir.glob("viz-*.js")):
+                if p not in seen_paths:
+                    js_files.append(p)
+                    seen_paths.add(p)
+
+        reg_calls: dict[str, list[tuple[list[_JsToken], dict[str, list[_JsToken] | None]]]] = {}
+        for jf in js_files:
+            js_text = jf.read_text(encoding="utf-8")
+            for viz_name, blocks in _extract_js_register_calls(js_text).items():
+                reg_calls.setdefault(viz_name, []).extend(blocks)
+
+        for fig in uncaptioned:
+            viz_name = str(fig["viz"])
+            blocks = reg_calls.get(viz_name, [])
+            canvas_checks: list[bool] = []
+            for body_tokens, const_env in blocks:
+                for opts_tokens in _extract_canvas_second_args(body_tokens):
+                    canvas_checks.append(_canvas_opts_has_explicit_a11y(opts_tokens, const_env))
+
+            has_explicit = bool(canvas_checks) and all(canvas_checks)
+            if not has_explicit:
+                cap_reason = "empty <figcaption>" if fig["has_figcaption"] else "missing <figcaption>"
+                errors.append(
+                    f"{rel_html}: figure[data-viz=\"{viz_name}\"] has {cap_reason} "
+                    f"and no corresponding OS.canvas(...) call with non-empty opts.label or opts.decorative: true"
+                )
+
+    if errors:
+        detail = "\n  - ".join(errors)
+        raise ValueError(
+            f"Build check failed: canvas accessibility violations detected ({len(errors)}):\n  - {detail}"
         )
 
 
@@ -1041,6 +1849,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
 def main() -> None:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     topics = data["topics"]
+    validate_canvas_accessibility(topics)
     chapter_index = build_hub_index(topics)
     total_indexed = sum(len(v) for v in chapter_index.values())
     for t in topics:
