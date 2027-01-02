@@ -55,6 +55,14 @@ python3 tests/e2e-browser-audit.py --strict
   python3 tests/e2e-browser-audit.py --strict topics/computer-architecture/index.html
   ```
 
+Run the Playwright mobile TOC and scrollspy regression suite across both core variants (`shared/v1/core.js` and `shared/v2/core.js`):
+
+```bash
+python3 -m pip install -r tests/requirements.txt
+python3 -m playwright install chromium
+python3 tests/test_mobile_toc_and_scrollspy.py
+```
+
 ### 3. Staged Pages Output Check (`.github/workflows/pages.yml`)
 
 To locally verify the `_site/` staging step used by GitHub Pages deployment:
