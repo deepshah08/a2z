@@ -7,8 +7,7 @@
 
   const OS = (window.OS = {
     registry: {},
-    redraws: new Set(),
-    instances: new Map()
+    redraws: new Set()
   });
 
   const root = document.documentElement;
@@ -47,23 +46,12 @@
   }
 
   /* ---------- Math & Systems Utilities ---------- */
-  OS.clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  OS.lerp = (a, b, t) => a + (b - a) * t;
-  OS.ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
   OS.rgba = function (hex, a) {
     let h = String(hex).replace('#', '');
     if (h.length === 3) h = h.split('').map((c) => c + c).join('');
     const n = parseInt(h, 16);
     if (Number.isNaN(n)) return hex;
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-  };
-
-  OS.mix = function (hexA, hexB, t) {
-    const pa = parseInt(hexA.replace('#', ''), 16), pb = parseInt(hexB.replace('#', ''), 16);
-    const ch = (p, s) => (p >> s) & 255;
-    const m = (s) => Math.round(ch(pa, s) + (ch(pb, s) - ch(pa, s)) * t);
-    return `rgb(${m(16)},${m(8)},${m(0)})`;
   };
 
   OS.font = function (px, kind, weight) {
@@ -73,22 +61,8 @@
     return `${weight || 400} ${px}px ${fam}`;
   };
 
-  OS.fmtBytes = function (b) {
-    const u = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let i = 0;
-    while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
-    return (b >= 100 || i === 0 ? b.toFixed(0) : b >= 10 ? b.toFixed(1) : b.toFixed(2)) + ' ' + u[i];
-  };
-
   OS.fmtHex = function (val, digits = 4) {
     return '0x' + (val >>> 0).toString(16).toUpperCase().padStart(digits, '0');
-  };
-
-  OS.fmtNs = function (ns) {
-    if (ns < 1000) return `${ns.toFixed(0)} ns`;
-    if (ns < 1000000) return `${(ns / 1000).toFixed(1)} µs`;
-    if (ns < 1000000000) return `${(ns / 1000000).toFixed(1)} ms`;
-    return `${(ns / 1000000000).toFixed(2)} s`;
   };
 
   /* ---------- DOM Creation Helpers ---------- */
