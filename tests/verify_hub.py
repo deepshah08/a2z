@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
 import json
 import pathlib
 import re
@@ -15,6 +16,172 @@ def is_local_ref(url: str) -> bool:
     if not url or url.startswith(("#", "http://", "https://", "mailto:", "data:", "javascript:")):
         return False
     return True
+
+
+def is_third_party_url(url: str) -> bool:
+    return url.startswith(("http://", "https://", "//"))
+
+
+def topic_has_latex(html_text: str) -> bool:
+    """Return True if the topic body contains LaTeX delimiters outside <script> blocks."""
+    body = html_text.split("</head>", 1)[-1] if "</head>" in html_text else html_text
+    body_no_scripts = re.sub(r"<script\b[^>]*>.*?</script>", "", body, flags=re.S | re.I)
+    return ("$$" in body_no_scripts) or (body_no_scripts.count("$") >= 2)
+
+
+class _HeadAssetParser(HTMLParser):
+    """Collect <link> and <script> tags in <head> along with <noscript> nesting state."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._in_head = False
+        self._noscript_depth = 0
+        self.links: list[dict[str, object]] = []
+        self.scripts: list[dict[str, object]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        if tag_l == "head":
+            self._in_head = True
+            return
+        if not self._in_head:
+            return
+        if tag_l == "noscript":
+            self._noscript_depth += 1
+            return
+        attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        if tag_l == "link":
+            self.links.append(
+                {
+                    "rel": {tok.lower() for tok in attr_map.get("rel", "").split()},
+                    "as": attr_map.get("as", "").strip().lower(),
+                    "href": attr_map.get("href", "").strip(),
+                    "media": attr_map.get("media", "").strip().lower(),
+                    "onload": attr_map.get("onload", "").strip(),
+                    "in_noscript": self._noscript_depth > 0,
+                }
+            )
+        elif tag_l == "script":
+            self.scripts.append(
+                {
+                    "src": attr_map.get("src", "").strip(),
+                    "defer": "defer" in attr_map,
+                    "in_noscript": self._noscript_depth > 0,
+                }
+            )
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag.lower() == "noscript" and self._noscript_depth > 0:
+            self._noscript_depth -= 1
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        if tag_l == "head":
+            self._in_head = False
+        elif tag_l == "noscript" and self._noscript_depth > 0:
+            self._noscript_depth -= 1
+
+
+def _is_non_blocking_stylesheet(link: dict[str, object]) -> bool:
+    rel = link["rel"]
+    if link["in_noscript"]:
+        return False
+    if "preload" in rel and link["as"] == "style" and bool(link["onload"]):
+        return True
+    if "stylesheet" in rel and link["media"] == "print" and bool(link["onload"]):
+        return True
+    return False
+
+
+def audit_head_assets(html_text: str, rel: pathlib.Path, is_topic: bool) -> list[str]:
+    """Reject synchronous third-party stylesheets and enforce conditional KaTeX loading."""
+    parser = _HeadAssetParser()
+    parser.feed(html_text)
+    parser.close()
+
+    errors: list[str] = []
+
+    # 1. Reject any synchronous third-party stylesheet outside <noscript>
+    for link in parser.links:
+        href = str(link["href"])
+        rel_tokens = link["rel"]
+        if not is_third_party_url(href):
+            continue
+        if "stylesheet" in rel_tokens and not link["in_noscript"]:
+            if not (link["media"] == "print" and bool(link["onload"])):
+                errors.append(f"SYNCHRONOUS THIRD-PARTY STYLESHEET in {rel}: {href}")
+
+    # 2. Verify Google Fonts uses non-blocking loading with a <noscript> fallback
+    gfont_async = [
+        l for l in parser.links
+        if "fonts.googleapis.com/css2" in str(l["href"]) and _is_non_blocking_stylesheet(l)
+    ]
+    gfont_noscript = [
+        l for l in parser.links
+        if "fonts.googleapis.com/css2" in str(l["href"])
+        and l["in_noscript"]
+        and "stylesheet" in l["rel"]
+    ]
+    if not gfont_async:
+        errors.append(f"MISSING NON-BLOCKING GOOGLE FONTS LINK in {rel}")
+    if not gfont_noscript:
+        errors.append(f"MISSING GOOGLE FONTS NOSCRIPT FALLBACK in {rel}")
+
+    if not is_topic:
+        return errors
+
+    # 3. Topic-specific conditional KaTeX checks
+    has_latex = topic_has_latex(html_text)
+    katex_links = [
+        l for l in parser.links
+        if "katex" in str(l["href"]).lower() or "cdn.jsdelivr.net" in str(l["href"]).lower()
+    ]
+    katex_scripts = [
+        s for s in parser.scripts
+        if "katex" in str(s["src"]).lower() or "cdn.jsdelivr.net" in str(s["src"]).lower()
+    ]
+
+    if not has_latex:
+        for l in katex_links:
+            errors.append(f"UNUSED KATEX/JSDELIVR LINK ON MATH-FREE PAGE {rel}: {l['href']}")
+        for s in katex_scripts:
+            errors.append(f"UNUSED KATEX/JSDELIVR SCRIPT ON MATH-FREE PAGE {rel}: {s['src']}")
+    else:
+        has_jsdelivr_preconnect = any(
+            "preconnect" in l["rel"] and "cdn.jsdelivr.net" in str(l["href"]).lower()
+            for l in parser.links
+        )
+        if not has_jsdelivr_preconnect:
+            errors.append(f"MISSING JSDELIVR PRECONNECT HINT in {rel}")
+
+        katex_css_async = any(
+            "katex.min.css" in str(l["href"]) and _is_non_blocking_stylesheet(l)
+            for l in parser.links
+        )
+        katex_css_noscript = any(
+            "katex.min.css" in str(l["href"]) and l["in_noscript"] and "stylesheet" in l["rel"]
+            for l in parser.links
+        )
+        if not katex_css_async:
+            errors.append(f"MISSING NON-BLOCKING KATEX CSS in {rel}")
+        if not katex_css_noscript:
+            errors.append(f"MISSING KATEX CSS NOSCRIPT FALLBACK in {rel}")
+
+        has_deferred_katex_js = any(
+            "katex.min.js" in str(s["src"]) and bool(s["defer"])
+            for s in parser.scripts
+        )
+        has_deferred_autorender = any(
+            "auto-render.min.js" in str(s["src"]) and bool(s["defer"])
+            for s in parser.scripts
+        )
+        if not has_deferred_katex_js:
+            errors.append(f"MISSING DEFERRED KATEX.MIN.JS in {rel}")
+        if not has_deferred_autorender:
+            errors.append(f"MISSING DEFERRED AUTO-RENDER.MIN.JS in {rel}")
+
+    return errors
 
 
 def main() -> int:
@@ -54,6 +221,9 @@ def main() -> int:
         expected_focus_href = "shared/focus.css" if page == ROOT / "index.html" else "../../shared/focus.css"
         if f'href="{expected_focus_href}"' not in html:
             errors.append(f"MISSING FOCUS STYLESHEET ({expected_focus_href}) in {rel}")
+
+        # Check non-blocking third-party stylesheets and conditional KaTeX loading
+        errors.extend(audit_head_assets(html, rel, is_topic=(page != ROOT / "index.html")))
 
         # Topic-specific checks
         if page != ROOT / "index.html":

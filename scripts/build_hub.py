@@ -16,6 +16,18 @@ NAV_START = "<!-- A2Z-HUB-NAV:START -->"
 NAV_END = "<!-- A2Z-HUB-NAV:END -->"
 CSS_MARKER = "<!-- A2Z-HUB-CSS -->"
 
+KATEX_VERSION = "0.16.11"
+KATEX_PRECONNECT = '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>'
+KATEX_CSS_URL = f"https://cdn.jsdelivr.net/npm/katex@{KATEX_VERSION}/dist/katex.min.css"
+KATEX_JS_URL = f"https://cdn.jsdelivr.net/npm/katex@{KATEX_VERSION}/dist/katex.min.js"
+KATEX_AUTORENDER_URL = f"https://cdn.jsdelivr.net/npm/katex@{KATEX_VERSION}/dist/contrib/auto-render.min.js"
+HUB_GOOGLE_FONTS_URL = (
+    "https://fonts.googleapis.com/css2?"
+    "family=Bricolage+Grotesque:opsz,wght@12..96,600..800"
+    "&family=IBM+Plex+Mono:wght@400;500;600"
+    "&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+)
+
 PLACEHOLDER_EXAMPLES = ["Raft", "TLB", "ZGC", "Reed-Solomon", "Dickey-Fuller"]
 EMPTY_STATE_SUGGESTIONS = ["Dickey-Fuller", "Raft", "TLB", "Bloom"]
 
@@ -206,10 +218,98 @@ def render_nav(topics: list[dict], active_slug: str | None, root_prefix: str) ->
     )
 
 
+def topic_has_latex(html_text: str) -> bool:
+    """Return True if the topic body contains LaTeX delimiters outside <script> blocks."""
+    body = html_text.split("</head>", 1)[-1] if "</head>" in html_text else html_text
+    body_no_scripts = re.sub(r"<script\b[^>]*>.*?</script>", "", body, flags=re.S | re.I)
+    return ("$$" in body_no_scripts) or (body_no_scripts.count("$") >= 2)
+
+
+def render_async_stylesheet(href: str, indent: str = "  ", crossorigin: str | None = None) -> str:
+    """Render a non-blocking preload stylesheet link with a <noscript> fallback."""
+    cors = f' crossorigin="{crossorigin}"' if crossorigin else ""
+    return (
+        f'{indent}<link rel="preload" as="style" href="{href}"{cors} onload="this.onload=null;this.rel=\'stylesheet\'">\n'
+        f'{indent}<noscript><link rel="stylesheet" href="{href}"{cors}></noscript>'
+    )
+
+
+def render_katex_head_block(indent: str = "  ") -> str:
+    """Render jsDelivr preconnect, non-blocking KaTeX CSS with noscript fallback, and deferred scripts."""
+    css_block = render_async_stylesheet(KATEX_CSS_URL, indent=indent, crossorigin="anonymous")
+    return (
+        f"{indent}{KATEX_PRECONNECT}\n"
+        f"{css_block}\n"
+        f'{indent}<script defer src="{KATEX_JS_URL}" crossorigin="anonymous"></script>\n'
+        f'{indent}<script defer src="{KATEX_AUTORENDER_URL}" crossorigin="anonymous"\n'
+        f"{indent}        onload=\"if (typeof renderMathInElement === 'function') renderMathInElement(document.body, {{delimiters: [{{left: '$$', right: '$$', display: true}}, {{left: '$', right: '$', display: false}}], throwOnError: false}});\"></script>"
+    )
+
+
+def normalize_topic_head_assets(content: str) -> str:
+    """Idempotently make Google Fonts non-blocking and include/omit KaTeX based on body LaTeX."""
+    head_end = re.search(r"</head>", content, flags=re.I)
+    if not head_end:
+        return content
+
+    head = content[: head_end.start()]
+    tail = content[head_end.start() :]
+
+    # 1. Normalize Google Fonts stylesheet to non-blocking preload + <noscript> fallback
+    head = re.sub(
+        r"^[ \t]*<noscript>\s*<link\b[^>]*fonts\.googleapis\.com/css2[^>]*>\s*</noscript>[ \t]*\n?",
+        "",
+        head,
+        flags=re.M | re.I,
+    )
+
+    def _replace_google_fonts(match: re.Match[str]) -> str:
+        indent = match.group(1)
+        href = match.group(2)
+        return render_async_stylesheet(href, indent=indent)
+
+    head = re.sub(
+        r'^([ \t]*)<link\b[^>]*href="(https://fonts\.googleapis\.com/css2[^"]+)"[^>]*>[ \t]*$',
+        _replace_google_fonts,
+        head,
+        count=1,
+        flags=re.M | re.I,
+    )
+
+    # 2. Strip any existing KaTeX and cdn.jsdelivr.net tags from <head>
+    katex_patterns = [
+        r'^[ \t]*<link\b[^>]*href="https://cdn\.jsdelivr\.net"[^>]*>[ \t]*\n?',
+        r"^[ \t]*<noscript>\s*<link\b[^>]*katex\.min\.css[^>]*>\s*</noscript>[ \t]*\n?",
+        r"^[ \t]*<link\b[^>]*katex\.min\.css[^>]*>[ \t]*\n?",
+        r"^[ \t]*<script\b[^>]*katex\.min\.js[^>]*>\s*</script>[ \t]*\n?",
+        r"^[ \t]*<script\b[^>]*auto-render\.min\.js[^>]*>.*?</script>[ \t]*\n?",
+    ]
+    for pat in katex_patterns:
+        head = re.sub(pat, "", head, flags=re.M | re.S | re.I)
+
+    # 3. Re-insert non-blocking KaTeX block only if topic body contains LaTeX delimiters
+    if topic_has_latex(content):
+        katex_block = render_katex_head_block(indent="  ")
+        style_match = re.search(
+            r'^([ \t]*<link\b[^>]*href="\.\./\.\./shared/v2/style\.css"[^>]*>)[ \t]*$',
+            head,
+            flags=re.M | re.I,
+        )
+        if style_match:
+            head = head[: style_match.end()] + "\n" + katex_block + head[style_match.end() :]
+        else:
+            head = head.rstrip() + "\n" + katex_block + "\n"
+
+    return head + tail
+
+
 def inject_topic_nav(topic: dict, topics: list[dict]) -> None:
-    """Idempotently inject hub-nav.css and the topic switcher navbar into topics/<slug>/index.html."""
+    """Idempotently inject hub-nav.css, normalized head assets, and switcher navbar into topics/<slug>/index.html."""
     idx_path = ROOT / "topics" / topic["slug"] / "index.html"
     content = idx_path.read_text(encoding="utf-8")
+
+    # 0. Normalize third-party fonts and conditional KaTeX tags in <head>
+    content = normalize_topic_head_assets(content)
 
     # 1. Ensure shared/hub-nav.css and shared/focus.css links in <head>
     css_tag = (
@@ -327,6 +427,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     )
 
     nav_html = render_nav(topics, active_slug=None, root_prefix="")
+    google_fonts_html = render_async_stylesheet(HUB_GOOGLE_FONTS_URL, indent="  ")
 
     page = f"""<!doctype html>
 <html lang="en">
@@ -337,7 +438,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
   <meta name="description" content="Unified interactive engineering and quantitative field guides: Computer Architecture, OS, Performance, Networks, GC, Storage, Erasure Coding, Distributed Systems, System Design, and CFA L2 Quants.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+{google_fonts_html}
   <link rel="stylesheet" href="shared/hub-nav.css">
   <link rel="stylesheet" href="shared/focus.css">
   <meta name="color-scheme" content="light dark">
