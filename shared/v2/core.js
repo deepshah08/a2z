@@ -43,7 +43,10 @@
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
   new MutationObserver(themeChanged).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => OS.redraws.forEach((f) => f()));
+    document.fonts.ready.then(() => {
+      OS.redraws.forEach((f) => f());
+      syncScrollableRegions();
+    });
   }
 
   /* ---------- Math & Systems Utilities ---------- */
@@ -350,6 +353,146 @@
     };
   };
 
+  /* ---------- Dynamic Keyboard Focus for Scrollable Regions ---------- */
+  const SCROLLABLE_SELECTOR = '.table-wrap, .katex-display';
+  const observedScrollables = typeof WeakSet === 'function' ? new WeakSet() : null;
+  let scrollableResizeObserver = null;
+  let scrollableSyncRaf = 0;
+  let scrollableResizeTimer = 0;
+  let scrollableRegionsInitialized = false;
+
+  function normalizeText(str) {
+    return String(str || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function getScrollableRegionLabel(el) {
+    const isTable = el.classList && el.classList.contains('table-wrap');
+    if (isTable) {
+      const caption = el.querySelector && el.querySelector('caption');
+      const captionText = caption ? normalizeText(caption.textContent) : '';
+      if (captionText) return captionText;
+    }
+    const section = el.closest && el.closest('section, article');
+    const heading = section ? section.querySelector('h1, h2, h3, h4') : null;
+    const headingText = heading ? normalizeText(heading.textContent) : '';
+    if (isTable) {
+      return headingText ? `Scrollable comparison table: ${headingText}` : 'Scrollable comparison table';
+    }
+    return headingText ? `Scrollable math equation: ${headingText}` : 'Scrollable math equation';
+  }
+
+  function syncScrollableRegion(el) {
+    if (!el || el.nodeType !== 1) return;
+    const isOverflowing = el.scrollWidth > el.clientWidth + 1;
+    if (isOverflowing) {
+      let managed = el.getAttribute('data-scroll-focus-managed') === 'true';
+      if (!el.hasAttribute('tabindex') || el.getAttribute('data-scroll-focus-tabindex') === 'true') {
+        el.setAttribute('tabindex', '0');
+        el.setAttribute('data-scroll-focus-tabindex', 'true');
+        managed = true;
+      }
+      if (!el.hasAttribute('role') || el.getAttribute('data-scroll-focus-role') === 'true') {
+        el.setAttribute('role', 'region');
+        el.setAttribute('data-scroll-focus-role', 'true');
+        managed = true;
+      }
+      if ((!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby')) ||
+          el.getAttribute('data-scroll-focus-label') === 'true') {
+        el.setAttribute('aria-label', getScrollableRegionLabel(el));
+        el.setAttribute('data-scroll-focus-label', 'true');
+        managed = true;
+      }
+      if (managed) {
+        el.setAttribute('data-scroll-focus-managed', 'true');
+      }
+    } else if (el.getAttribute('data-scroll-focus-managed') === 'true') {
+      if (el.getAttribute('data-scroll-focus-tabindex') === 'true') {
+        el.removeAttribute('tabindex');
+        el.removeAttribute('data-scroll-focus-tabindex');
+      }
+      if (el.getAttribute('data-scroll-focus-role') === 'true') {
+        el.removeAttribute('role');
+        el.removeAttribute('data-scroll-focus-role');
+      }
+      if (el.getAttribute('data-scroll-focus-label') === 'true') {
+        el.removeAttribute('aria-label');
+        el.removeAttribute('data-scroll-focus-label');
+      }
+      el.removeAttribute('data-scroll-focus-managed');
+    }
+  }
+
+  function ensureScrollableResizeObserver() {
+    if (scrollableResizeObserver || typeof ResizeObserver !== 'function') {
+      return scrollableResizeObserver;
+    }
+    scrollableResizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        syncScrollableRegion(entry.target);
+      }
+    });
+    return scrollableResizeObserver;
+  }
+
+  function syncScrollableRegions() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    const ro = ensureScrollableResizeObserver();
+    document.querySelectorAll(SCROLLABLE_SELECTOR).forEach((el) => {
+      syncScrollableRegion(el);
+      if (ro && observedScrollables && !observedScrollables.has(el)) {
+        observedScrollables.add(el);
+        ro.observe(el);
+      }
+    });
+  }
+
+  function scheduleSyncScrollableRegions() {
+    if (typeof window === 'undefined') {
+      syncScrollableRegions();
+      return;
+    }
+    if (scrollableSyncRaf) return;
+    const raf = window.requestAnimationFrame || ((cb) => window.setTimeout(cb, 16));
+    scrollableSyncRaf = raf(() => {
+      scrollableSyncRaf = 0;
+      syncScrollableRegions();
+    });
+  }
+
+  function initScrollableRegionObservers() {
+    if (scrollableRegionsInitialized) return;
+    scrollableRegionsInitialized = true;
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', () => {
+        if (scrollableResizeTimer) window.clearTimeout(scrollableResizeTimer);
+        scrollableResizeTimer = window.setTimeout(() => {
+          scrollableResizeTimer = 0;
+          syncScrollableRegions();
+        }, 60);
+      }, { passive: true });
+      window.addEventListener('load', scheduleSyncScrollableRegions);
+    }
+
+    if (typeof document !== 'undefined' && document.body && typeof MutationObserver === 'function') {
+      const mo = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          for (const node of m.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if ((typeof node.matches === 'function' && node.matches(SCROLLABLE_SELECTOR)) ||
+                (typeof node.querySelector === 'function' && node.querySelector(SCROLLABLE_SELECTOR))) {
+              scheduleSyncScrollableRegions();
+              return;
+            }
+          }
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  OS.syncScrollableRegions = syncScrollableRegions;
+
   /* ---------- Registration & Bootstrapping ---------- */
   OS.register = function (name, mountFn) {
     OS.registry[name] = mountFn;
@@ -493,12 +636,17 @@
           throwOnError: false
         });
       }
+      syncScrollableRegions();
     };
     if (typeof window.renderMathInElement === 'function') {
       renderMath();
     } else if (typeof window.addEventListener === 'function') {
       window.addEventListener('load', renderMath);
     }
+
+    // 5. Dynamic keyboard focus for overflowing tables and equations
+    initScrollableRegionObservers();
+    syncScrollableRegions();
   };
 
 })();

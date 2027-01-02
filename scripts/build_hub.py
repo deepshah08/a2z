@@ -590,7 +590,7 @@ def build_hub_index(topics: list[dict]) -> dict[str, list[list[str]]]:
     .clear-filters-btn[hidden] {{ display: none; }}
     .grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
       gap: 16px;
     }}
     .grid[hidden] {{ display: none; }}
